@@ -60,6 +60,7 @@ function openItem(i) {
   ${field('d-tags', 'Tags (virgules)', i.tags)}
   <label>Type de scénario</label><div>${scens.map(s => `<label style="display:inline-block;margin-right:8px"><input type="checkbox" class="d-sc" value="${esc(s)}" ${(i.scenario || []).includes(s) ? 'checked' : ''} style="width:auto"> ${esc(s)}</label>`).join('')}</div>
   ${field('d-prov', 'Où regarder (virgules)', i.providers)}
+  <p class="mut">Streaming availability data provided by JustWatch.</p>
   ${i.tmdbId ? `<button type="button" id="d-ref">Actualiser les plateformes</button> <span class="mut">${maj ? 'maj ' + new Date(maj).toLocaleDateString() : ''}</span>` : ''}
   ${Object.entries(i.eps || {}).map(([n, c]) => `<label>Saison ${n} <button type="button" data-all="${n}">tout</button></label><div class="eps">${Array.from({ length: c }, (_, k) => `<button type="button" data-e="${n}x${k + 1}" class="${vus.has(`${n}x${k + 1}`) ? 'on' : ''}">${k + 1}</button>`).join('')}</div>`).join('')}
   <div class="row" style="margin-top:14px"><button class="pri" id="d-save">Enregistrer</button><button id="d-del">Supprimer</button><button id="d-close">Fermer</button></div>`;
