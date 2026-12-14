@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><title>tests tvChaud</title>
+<pre id="out"></pre>
+<script type="module">
+import { merge } from './db.js';
+import { filtrer } from './filter.js';
+const eq = (a, b, n) => { const ok = JSON.stringify(a) === JSON.stringify(b); out.textContent += (ok ? 'OK   ' : 'FAIL ') + n + '\n'; if (!ok) document.title = 'FAIL'; };
+
+// merge : le plus récent gagne, les suppressions se propagent
+eq(merge([{ id: 'a', t: 1, updatedAt: 1 }], [{ id: 'a', t: 2, updatedAt: 2 }]), [{ id: 'a', t: 2, updatedAt: 2 }], 'merge récent gagne');
+eq(merge([{ id: 'a', t: 1, updatedAt: 5 }], [{ id: 'a', t: 2, updatedAt: 2 }]), [{ id: 'a', t: 1, updatedAt: 5 }], 'merge local plus récent');
+eq(merge([{ id: 'a', updatedAt: 1 }], [{ id: 'b', updatedAt: 1 }]).length, 2, 'merge union');
+eq(merge([{ id: 'a', updatedAt: 1 }], [{ id: 'a', deleted: true, updatedAt: 3 }])[0].deleted, true, 'merge tombstone');
+
+// filtrer
+const L = [
+  { id: 1, titre: 'Dark', type: 'tv', annee: 2017, statut: 'vu', genres: ['Drame'], scenario: ['boucle temporelle'], acteurs: ['Louis Hofmann'], realisateurs: ['Baran bo Odar'], note: 9, providers: ['Netflix'] },
+  { id: 2, titre: 'Inception', type: 'movie', annee: 2010, statut: 'avoir', genres: ['Science-Fiction'], scenario: [], acteurs: ['Leonardo DiCaprio'], realisateurs: ['Christopher Nolan'], note: null, providers: ['Prime Video'] },
+];
+const ids = f => filtrer(L, f, ['netflix']).map(i => i.id);
+eq(ids({}), [1, 2], 'filtre vide');
+eq(ids({ statut: 'avoir' }), [2], 'statut');
+eq(ids({ type: 'tv' }), [1], 'type');
+eq(ids({ scen: 'boucle temporelle' }), [1], 'scénario');
+eq(ids({ pers: 'nolan' }), [2], 'réalisateur');
+eq(ids({ pers: 'hofmann' }), [1], 'acteur');
+eq(ids({ note: 8 }), [1], 'note min (null exclue)');
+eq(ids({ y1: 2015 }), [1], 'année de');
+eq(ids({ y2: 2015 }), [2], 'année à');
+eq(ids({ mine: true }), [1], 'mes abonnements');
+eq(ids({ genre: 'Drame', q: 'dar' }), [1], 'genre + titre');
+</script>
+<script>var out = document.getElementById('out')</script>

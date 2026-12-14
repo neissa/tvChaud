@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14161c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>tvChaud</title>
+<style>
+:root{color-scheme:dark;--bg:#14161c;--card:#1f232c;--fg:#e8eaf0;--mut:#8b91a0;--acc:#ff7a3d}
+*{box-sizing:border-box}
+body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--fg);padding-bottom:64px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0e1014;border-top:1px solid #2a2f3a;z-index:5}
+nav button{flex:1;padding:14px 4px;background:none;border:0;color:var(--mut);font:inherit;font-size:13px}
+nav button.on{color:var(--acc);font-weight:600}
+main{padding:12px;max-width:720px;margin:auto}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid #2f3542;border-radius:8px;padding:8px}
+input,select,textarea{width:100%}
+button{cursor:pointer}button.pri{background:var(--acc);color:#000;border:0;font-weight:600}
+.row{display:flex;gap:8px;margin:6px 0;flex-wrap:wrap}.row>*{flex:1;min-width:90px}
+.card{display:flex;gap:10px;background:var(--card);border-radius:10px;padding:8px;margin:8px 0;cursor:pointer}
+.card img,.ph{width:62px;height:92px;object-fit:cover;border-radius:6px;background:#2a2f3a;flex:none}
+.card h3{margin:0 0 2px;font-size:16px}.mut{color:var(--mut);font-size:13px}
+.chip{display:inline-block;background:#2a2f3a;border-radius:12px;padding:2px 8px;margin:2px 2px 0 0;font-size:12px}
+.chip.ok{background:#1f4d33}
+dialog{width:min(560px,96vw);max-height:92vh;background:var(--bg);color:var(--fg);border:1px solid #2f3542;border-radius:12px}
+dialog::backdrop{background:#000a}
+label{display:block;margin-top:10px;font-size:13px;color:var(--mut)}
+.eps button{min-width:44px;margin:2px;padding:6px}.eps button.on{background:#1f4d33}
+.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+  <section id="v-list">
+    <div class="row"><input id="q" type="search" placeholder="Filtrer par titre…"></div>
+    <div class="row" id="tabs"><button data-s="">Tous</button><button data-s="avoir">À voir</button><button data-s="encours">En cours</button><button data-s="vu">Vus</button></div>
+    <details><summary class="mut">Filtres</summary>
+      <div class="row"><select id="f-type"><option value="">Films + séries</option><option value="movie">Films</option><option value="tv">Séries</option></select>
+        <select id="f-genre"></select><select id="f-scen"></select></div>
+      <div class="row"><input id="f-acteur" placeholder="Acteur / réalisateur">
+        <input id="f-note" type="number" min="0" max="10" placeholder="Note min">
+        <input id="f-y1" type="number" placeholder="Année de">
+        <input id="f-y2" type="number" placeholder="à"></div>
+      <label><input id="f-mine" type="checkbox" style="width:auto"> Seulement sur mes abonnements</label>
+    </details>
+    <div id="list"></div>
+  </section>
+  <section id="v-search" class="hide">
+    <div class="row"><input id="s-q" type="search" placeholder="Rechercher un film ou une série (TMDB)"><button class="pri" id="s-go" style="flex:none">OK</button></div>
+    <button id="manual">+ Ajout manuel (hors ligne)</button>
+    <div id="s-res"></div>
+  </section>
+  <section id="v-set" class="hide">
+    <label>Clé API TMDB (v3)<input id="set-key"></label>
+    <label>Pays (code, ex : FR)<input id="set-country" maxlength="2"></label>
+    <label>Mes abonnements (séparés par des virgules, ex : Netflix, Disney Plus)<input id="set-svc"></label>
+    <label>Client ID Google (pour la sync Drive)<input id="set-gid"></label>
+    <div class="row"><button class="pri" id="set-save">Enregistrer</button><button id="sync">Synchroniser Drive</button></div>
+    <div class="row"><button id="exp">Exporter JSON</button><button id="imp">Importer JSON</button></div>
+    <p class="mut" id="msg"></p>
+    <p class="mut">Données films/séries : TMDB. Disponibilité streaming : JustWatch via TMDB.</p>
+  </section>
+</main>
+<dialog id="dlg"></dialog>
+<nav><button data-v="list" class="on">Ma liste</button><button data-v="search">Ajouter</button><button data-v="set">Réglages</button></nav>
+<input id="file" type="file" accept="application/json" class="hide">
+<script type="module" src="app.js"></script>
+</body>
+</html>
