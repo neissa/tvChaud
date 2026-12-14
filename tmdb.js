@@ -22,7 +22,11 @@ const get = async (path, params = {}) => {
   return r.json();
 };
 
-export const search = async q => (await get('/search/multi', { query: q, include_adult: 'false' }))
+// Plateformes de streaming du pays, les plus courantes d'abord.
+export const providerList = async () => (await get('/watch/providers/movie', { watch_region: cfg().country.toUpperCase() }))
+  .results.sort((a, b) => a.display_priority - b.display_priority).slice(0, 40).map(p => p.provider_name);
+
+export const search =async q => (await get('/search/multi', { query: q, include_adult: 'false' }))
   .results.filter(r => r.media_type === 'movie' || r.media_type === 'tv');
 
 export async function details(type, tmdbId) {

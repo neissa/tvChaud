@@ -115,7 +115,7 @@ const switchTo = v => {
 };
 
 // --- événements ---
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => switchTo(b.dataset.v));
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { switchTo(b.dataset.v); if (b.dataset.v === 'set') openSettings(); });
 document.querySelectorAll('#v-list input,#v-list select').forEach(el => el.oninput = render);
 $('#tabs').onclick = e => { if (e.target.dataset.s !== undefined) { statut = e.target.dataset.s; render(); } };
 $('#list').onclick = e => { const c = e.target.closest('.card'); if (c) openItem(items.find(i => i.id === c.dataset.id)); };
@@ -147,7 +147,26 @@ $('#manual').onclick = async () => {
 };
 
 // --- réglages / sauvegarde ---
-const KEYS = { 'set-key': 'tmdbKey', 'set-country': 'country', 'set-svc': 'services', 'set-gid': 'gid' };
+// Abonnements : cases à cocher. Liste = secours + liste TMDB du pays (mise en cache) + plateformes déjà vues dans tes fiches.
+const SVC_FALLBACK = ['Netflix', 'Amazon Prime Video', 'Disney Plus', 'Canal+', 'Apple TV Plus', 'Max', 'Paramount Plus', 'Crunchyroll', 'Arte'];
+function renderSvc() {
+  const sel = new Set(tm.cfg().services);
+  const stored = (localStorage.services || '').split(',').map(s => s.trim()).filter(Boolean);
+  const cached = JSON.parse(localStorage.provList || '[]');
+  const names = [...new Map([...stored, ...SVC_FALLBACK, ...cached, ...items.flatMap(i => i.providers || [])].map(n => [n.toLowerCase(), n])).values()];
+  $('#set-svc').innerHTML = names.map(n => `<label style="display:inline-block;margin:4px 12px 4px 0"><input type="checkbox" value="${esc(n)}" ${sel.has(n.toLowerCase()) ? 'checked' : ''} style="width:auto"> ${esc(n)}</label>`).join('');
+}
+$('#set-svc').onchange = () => {
+  localStorage.services = [...document.querySelectorAll('#set-svc input:checked')].map(x => x.value).join(',');
+  render();
+};
+async function openSettings() {
+  renderSvc();
+  if (!tm.cfg().key || !navigator.onLine) return;
+  try { localStorage.provList = JSON.stringify(await tm.providerList()); renderSvc(); } catch { /* liste de secours */ }
+}
+
+const KEYS = { 'set-key': 'tmdbKey', 'set-country': 'country', 'set-gid': 'gid' };
 for (const [id, k] of Object.entries(KEYS)) $('#' + id).value = localStorage[k] || '';
 $('#set-save').onclick = () => { for (const [id, k] of Object.entries(KEYS)) localStorage[k] = $('#' + id).value.trim(); msg('Enregistré'); render(); };
 $('#sync').onclick = async () => {
