@@ -120,7 +120,8 @@ document.querySelectorAll('#v-list input,#v-list select').forEach(el => el.oninp
 $('#tabs').onclick = e => { if (e.target.dataset.s !== undefined) { statut = e.target.dataset.s; render(); } };
 $('#list').onclick = e => { const c = e.target.closest('.card'); if (c) openItem(items.find(i => i.id === c.dataset.id)); };
 
-$('#s-q').onkeydown = e => e.key === 'Enter' && $('#s-go').click();
+// pas de "&&" : un onkeydown qui renvoie false annule la saisie
+$('#s-q').onkeydown = e => { if (e.key === 'Enter') $('#s-go').click(); };
 $('#s-go').onclick = async () => {
   try {
     const r = await tm.search($('#s-q').value);
