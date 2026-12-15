@@ -4,7 +4,7 @@ import { jetonValide } from './util.js';
 
 // ID client Google (public, visible dans toute app web). À renseigner UNE fois par le propriétaire de l'app :
 // sans lui, l'utilisateur doit saisir le sien dans Réglages > Avancé.
-export const CLIENT_ID = '';
+export const CLIENT_ID = '842733523974-kp3g3ni9ueo309hqronmnq3g0ed2ti4k.apps.googleusercontent.com';
 
 let token = null, expire = 0;
 export const connecte = () => jetonValide(expire);
