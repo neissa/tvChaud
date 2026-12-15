@@ -1,13 +1,20 @@
-// Sync Google Drive : un fichier tvchaud.json dans l'espace privé de l'app (appDataFolder).
-// shortcut: reconnexion Google à chaque sync (token non conservé), à améliorer si c'est pénible.
+// Sauvegarde Google Drive : un fichier tvchaud.json dans l'espace privé de l'app (appDataFolder).
 import { allRaw, putMany, merge } from './db.js';
+import { jetonValide } from './util.js';
+
+// ID client Google (public, visible dans toute app web). À renseigner UNE fois par le propriétaire de l'app :
+// sans lui, l'utilisateur doit saisir le sien dans Réglages > Avancé.
+export const CLIENT_ID = '';
+
+let token = null, expire = 0;
+export const connecte = () => jetonValide(expire);
 
 const gis = () => new Promise((ok, ko) => {
   if (window.google?.accounts) return ok();
   const s = document.createElement('script');
   s.src = 'https://accounts.google.com/gsi/client';
   s.onload = ok;
-  s.onerror = () => ko(new Error('Google injoignable (hors ligne ?)'));
+  s.onerror = () => ko(new Error('Pas de réseau : réessaie quand tu es connecté à Internet.'));
   document.head.append(s);
 });
 
@@ -15,38 +22,57 @@ const auth = clientId => new Promise((ok, ko) =>
   google.accounts.oauth2.initTokenClient({
     client_id: clientId,
     scope: 'https://www.googleapis.com/auth/drive.appdata',
-    callback: r => r.error ? ko(new Error(r.error)) : ok(r.access_token),
-    error_callback: e => ko(new Error(e.type)),
+    callback: r => {
+      if (r.error) return ko(new Error('Connexion Google refusée.'));
+      token = r.access_token;
+      expire = Date.now() + Math.max(0, (r.expires_in || 3600) - 300) * 1000; // 5 min de marge
+      ok();
+    },
+    error_callback: () => ko(new Error('Connexion Google annulée.')),
   }).requestAccessToken());
 
-const api = async (t, url, opt = {}) => {
-  const r = await fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + t, ...opt.headers } });
-  if (!r.ok) throw new Error('Drive ' + r.status);
+const api = async (url, opt = {}) => {
+  const r = await fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + token, ...opt.headers } });
+  if (r.status === 401) { expire = 0; throw new Error('Connexion Google expirée : appuie à nouveau sur Sauvegarder.'); }
+  if (!r.ok) throw new Error('Sauvegarde impossible pour le moment (erreur ' + r.status + ').');
   return r;
 };
 
-export async function sync(clientId) {
-  await gis();
-  const t = await auth(clientId);
+export async function sync(clientId = CLIENT_ID) {
+  if (!clientId) throw new Error('Sauvegarde Google non configurée.');
+  if (!connecte()) { await gis(); await auth(clientId); }
   const q = encodeURIComponent("name='tvchaud.json'");
-  const { files } = await (await api(t, `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id)`)).json();
+  const { files } = await (await api(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id)`)).json();
   const id = files[0]?.id;
-  const remote = id ? await (await api(t, `https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json() : [];
-  if (!Array.isArray(remote)) throw new Error('Fichier Drive invalide');
+  const remote = id ? await (await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json() : [];
+  if (!Array.isArray(remote)) throw new Error('La copie trouvée sur Drive est illisible.');
   const merged = merge(await allRaw(), remote);
   await putMany(merged);
   const data = JSON.stringify(merged);
   if (id) {
-    await api(t, `https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`,
+    await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`,
       { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: data });
   } else {
     const b = 'tvc';
     const meta = JSON.stringify({ name: 'tvchaud.json', parents: ['appDataFolder'] });
-    await api(t, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+    await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
       method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b },
       body: `--${b}\r\nContent-Type: application/json\r\n\r\n${meta}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${data}\r\n--${b}--`,
     });
   }
   localStorage.lastSync = new Date().toISOString();
   return merged.filter(i => !i.deleted).length;
+}
+
+// « Envoyer une copie » : feuille de partage Android (WhatsApp, mail, Drive…), sinon téléchargement.
+export async function envoyerCopie() {
+  const nom = `tvchaud-${new Date().toISOString().slice(0, 10)}.json`;
+  const f = new File([JSON.stringify(await allRaw())], nom, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [f] })) {
+    try { await navigator.share({ files: [f], title: 'Ma liste tvChaud' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(f);
+  a.download = nom;
+  a.click();
 }

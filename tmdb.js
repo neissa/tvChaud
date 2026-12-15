@@ -1,10 +1,11 @@
 // TMDB : recherche + fiche complète (genres, casting, réalisateurs, keywords, plateformes JustWatch).
 import { SOURCES_LOCALES } from './util.js';
+import { CLIENT_ID } from './sync.js';
 
 export const cfg =() => ({
   key: localStorage.tmdbKey || '', country: localStorage.country || 'FR',
   services: (localStorage.services ?? SOURCES_LOCALES.join(',')).split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
-  gid: localStorage.gid || '',
+  gid: localStorage.gid || CLIENT_ID,
 });
 
 // Types de scénario proposés par défaut, avec le mot-clé TMDB qui les déclenche.

@@ -4,7 +4,7 @@
 <script type="module">
 import { merge } from './db.js';
 import { filtrer } from './filter.js';
-import { estLocale, migrerItem, marquerVu, masquer, normaliser, chercher, exportLLM, suggestions } from './util.js';
+import { jetonValide, estLocale, migrerItem, marquerVu, masquer, normaliser, chercher, exportLLM, suggestions } from './util.js';
 const eq = (a, b, n) => { const ok = JSON.stringify(a) === JSON.stringify(b); out.textContent += (ok ? 'OK   ' : 'FAIL ') + n + '\n'; if (!ok) document.title = 'FAIL'; };
 
 // merge : le plus récent gagne, les suppressions se propagent
@@ -62,6 +62,9 @@ eq(chercher([{ id: 'a', titre: 'Dark', annee: 2017 }], 'Dark', 2019), undefined,
 // sources locales DVD / NAS
 eq(normaliser({ titre: 'Alien', type: 'movie', providers: ['NAS'] }, [], T).providers, ['NAS'], 'LLM : providers NAS');
 eq(['dvd', ' NAS ', 'Netflix'].map(estLocale), [true, true, false], 'estLocale');
+
+// jeton Google
+eq([jetonValide(2000, 1000), jetonValide(1000, 1000), jetonValide(0, 1000)], [true, false, false], 'jeton valide / expiré');
 
 // export LLM
 const s = suggestions([{ id: 1, titre: 'A', note: 4 }, { id: 2, titre: 'B', note: 1 }, { id: 3, titre: 'C', statut: 'avoir' }]);

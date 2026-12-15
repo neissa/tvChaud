@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import * as tm from './tmdb.js';
 import { filtrer } from './filter.js';
-import { sync } from './sync.js';
+import { sync, envoyerCopie, connecte } from './sync.js';
 import { SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -62,6 +62,8 @@ async function supprimer(i) {
 function render() {
   const list = filtrer(items, filters(), tm.cfg().services).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('pri', b.dataset.s === statut));
+  // rappel d'accueil : une fois quelques titres ajoutés, tant qu'aucune sauvegarde n'a été faite
+  $('#hint').classList.toggle('hide', !(tm.cfg().gid && !localStorage.lastSync && !localStorage.hintOff && items.length >= 3));
   const q = $('#q').value.trim();
   $('#list').innerHTML = list.map(card).join('') || (q
     ? `<p class="mut">Rien pour « ${esc(q)} ». <button id="to-tmdb">Chercher sur TMDB</button></p>`
@@ -236,29 +238,35 @@ $('#set-save').onclick = () => {
   if (v && v !== masquer(localStorage.tmdbKey || '')) localStorage.tmdbKey = v;
   showKey(); msg('Enregistré'); render();
 };
-const lastSync = () => $('#last').textContent = localStorage.lastSync ? 'Dernière synchro : ' + new Date(localStorage.lastSync).toLocaleString() : 'Jamais synchronisé sur cet appareil.';
+const lastSync = () => $('#last').textContent = localStorage.lastSync ? 'Dernière sauvegarde : ' + new Date(localStorage.lastSync).toLocaleString() : 'Pas encore sauvegardé.';
 lastSync();
-$('#sync').onclick = async () => {
-  try {
-    if (!tm.cfg().gid) throw new Error('Client ID Google manquant');
-    msg('Synchronisation…');
-    const n = await sync(tm.cfg().gid);
-    await load(); lastSync(); msg(`Sync OK (${n} éléments)`);
-  } catch (e) { msg(err(e)); }
-};
-$('#exp').onclick = async () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(await db.allRaw())], { type: 'application/json' }));
-  a.download = `tvchaud-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-};
+
+// Sauvegarde : un appui la première fois ; ensuite automatique 3 s après chaque modification tant que la connexion
+// Google est valide (~1 h), sinon un point rouge sur « Réglages » signale qu'un appui suffit.
+let dirty = false, syncing = false, timer;
+async function sauver() {
+  syncing = true; msg('Sauvegarde en cours…');
+  try { await sync(tm.cfg().gid); dirty = false; await load(); lastSync(); msg('✓ Ta liste est sauvegardée.'); }
+  catch (e) { msg(err(e)); }
+  finally { syncing = false; $('#dot').classList.toggle('hide', !dirty); render(); }
+}
+db.setOnChange(() => {
+  if (syncing || !localStorage.lastSync) return; // pas encore connecté à Google, ou c'est la synchro elle-même
+  dirty = true; $('#dot').classList.remove('hide');
+  clearTimeout(timer);
+  timer = setTimeout(() => { if (connecte()) sauver(); }, 3000);
+});
+$('#sync').onclick = sauver;
+$('#hint-go').onclick = sauver;
+$('#hint-no').onclick = () => { localStorage.hintOff = '1'; render(); };
+$('#exp').onclick = () => envoyerCopie().catch(e => msg(e.message));
 $('#imp').onclick = () => $('#file').click();
 $('#file').onchange = async e => {
   try {
     const j = JSON.parse(await e.target.files[0].text());
     if (!Array.isArray(j) || j.some(i => !i || !i.id)) throw new Error('Fichier invalide');
     await db.putMany(db.merge(await db.allRaw(), j));
-    await load(); msg('Import OK');
+    await load(); msg('✓ Copie restaurée.');
   } catch (x) { msg(x.message); }
   e.target.value = '';
 };

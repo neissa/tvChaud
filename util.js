@@ -6,7 +6,10 @@ const STATUTS = ['avoir', 'encours', 'vu'];
 export const SOURCES_LOCALES = ['DVD', 'NAS'];
 export const estLocale = p => SOURCES_LOCALES.some(s => s.toLowerCase() === String(p).trim().toLowerCase());
 
-export const aujourdhui = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, heure locale
+// Le jeton Google reste valable ~1 h ; tant qu'il l'est, on sauvegarde sans rouvrir la fenêtre Google.
+export const jetonValide = (expire, maintenant = Date.now()) => expire > maintenant;
+
+export const aujourdhui =() => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, heure locale
 
 // Ancienne note /10 → 1-4. `noteV: 2` marque une note déjà dans la nouvelle échelle.
 const conv = n => n < 4 ? 1 : n < 7 ? 2 : n < 9 ? 3 : 4;
