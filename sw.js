@@ -1,9 +1,9 @@
 // Hors ligne : app shell réseau-d'abord (les mises à jour arrivent), cache en secours ; affiches TMDB en cache.
-const V = 'tvc-5';
+const V = 'tvc-6';
 const SHELL = ['./', 'index.html', 'app.js', 'db.js', 'tmdb.js', 'sync.js', 'filter.js', 'intel.js', 'util.js', 'llms.txt', 'confidentialite.html', 'conditions.html', 'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png', 'manifest.webmanifest', 'icon.svg', 'tmdb-logo.svg'];
 
 addEventListener('install', e => e.waitUntil(
-  caches.open(V).then(c => c.addAll(SHELL)).then(() => skipWaiting())));
+  caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => skipWaiting())));
 
 addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('tvc-') && k !== V).map(k => caches.delete(k))))
@@ -13,7 +13,8 @@ addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET') return;
   if (u.origin === location.origin) {
-    e.respondWith(fetch(r).then(res => {
+    // no-cache : revalide auprès du serveur (304 si inchangé) au lieu de garder une copie HTTP vieille de 10 min
+    e.respondWith(fetch(r.url, { cache: 'no-cache' }).then(res => {
       const copy = res.clone();
       caches.open(V).then(c => c.put(r, copy));
       return res;

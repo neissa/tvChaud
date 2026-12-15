@@ -487,4 +487,28 @@ async function verifierPlateformes() {
   if (maj.length) { await db.putMany(maj); await load(); }
 }
 
+// --- Version et mises à jour ---
+// GitHub Pages date tous les fichiers à l'heure du déploiement : la date de la page chargée = la version qui tourne.
+const versionCourante = new Date(document.lastModified);
+$('#version').textContent = 'Version du ' + versionCourante.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+async function verifierMaj() {
+  if (!navigator.onLine) return null;
+  try {
+    const r = await fetch('index.html', { method: 'HEAD', cache: 'no-store' });
+    const dispo = new Date(r.headers.get('last-modified')) - versionCourante > 1000; // date absente → NaN → false
+    $('#maj').classList.toggle('hide', !dispo);
+    $('#maj-set').classList.toggle('hide', !dispo);
+    return dispo;
+  } catch { return null; }
+}
+$('#maj-go').onclick = $('#maj-set').onclick = () => location.reload();
+$('#maj-check').onclick = async () => {
+  $('#maj-etat').textContent = 'Vérification…';
+  const d = await verifierMaj();
+  $('#maj-etat').textContent = d === null ? 'Impossible de vérifier (pas de réseau ?).' : d ? 'Une nouvelle version est disponible.' : '✓ Tu as la dernière version.';
+};
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verifierMaj(); });
+setInterval(verifierMaj, 30 * 60 * 1000);
+
 load().then(enrichirTout).then(verifierPlateformes);
+verifierMaj();

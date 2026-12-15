@@ -72,6 +72,7 @@ pre{white-space:pre-wrap;font-size:calc(12px*var(--z));color:var(--mut)}
         <input id="f-y2" type="number" placeholder="à"></div>
       <label><input id="f-mine" type="checkbox" style="width:auto"> Seulement sur mes abonnements</label>
     </details>
+    <div id="maj" class="card hide" style="cursor:default;flex-wrap:wrap;align-items:center">✨ Une nouvelle version de tvChaud est disponible. <button class="pri" id="maj-go">Mettre à jour</button></div>
     <div id="install" class="card hide" style="cursor:default;flex-wrap:wrap;align-items:center">📲 <span id="install-txt"></span> <button class="pri" id="install-go">Installer</button> <button id="install-no">Plus tard</button></div>
     <div id="hint" class="card hide" style="cursor:default;flex-wrap:wrap;align-items:center">💾 Pense à synchroniser ta liste. <button class="pri" id="hint-go">Synchroniser</button> <button id="hint-no">Plus tard</button></div>
     <div id="list"></div>
@@ -130,6 +131,10 @@ pre{white-space:pre-wrap;font-size:calc(12px*var(--z));color:var(--mut)}
       <label>Coller la réponse du LLM (JSON)<textarea id="llm-in" rows="4" placeholder='[{"titre":"Inception","type":"movie","statut":"vu","note":3}]'></textarea></label>
       <div class="row"><button id="llm-go">Importer le JSON collé</button></div>
     </details>
+    <h2 class="t">Application</h2>
+    <p class="mut" id="version"></p>
+    <div class="row"><button id="maj-check">Vérifier les mises à jour</button><button class="pri hide" id="maj-set">Mettre à jour maintenant</button></div>
+    <p class="mut" id="maj-etat" role="status"></p>
     <img src="tmdb-logo.svg" alt="TMDB" style="height:14px;display:block;margin-top:16px">
     <p class="mut">This product uses the TMDB API but is not endorsed or certified by TMDB.<br>Streaming availability data provided by JustWatch.</p>
   </section>
