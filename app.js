@@ -77,7 +77,9 @@ function openItem(i) {
   const scens = [...new Set([...Object.keys(tm.SCENARIOS), ...items.flatMap(x => x.scenario || [])])];
   const tot = Object.values(i.eps || {}).reduce((a, b) => a + b, 0);
   const field = (id, label, arr) => `<label>${label}<input id="${id}" value="${esc((arr || []).join(', '))}"></label>`;
-  d.innerHTML = `<h2>${esc(i.titre)} <span class="mut">${esc(i.annee || '')}</span></h2>
+  // l'affiche est stockée en petit (w185) ; la fiche la demande en grand, et retombe sur la petite si hors ligne
+  const grande = i.affiche ? `<img class="aff" src="${esc(i.affiche.replace('/w185/', '/w500/'))}" onerror="this.onerror=null;this.src='${esc(i.affiche)}'" alt="Affiche de ${esc(i.titre)}">` : '';
+  d.innerHTML = `${grande}<h2>${esc(i.titre)} <span class="mut">${esc(i.annee || '')}</span></h2>
   <p>${esc(i.synopsis || '')}</p>
   ${field('d-genres', 'Genres (virgules)', i.genres)}${field('d-real', 'Réalisateurs', i.realisateurs)}${field('d-act', 'Acteurs', i.acteurs)}
   <label>Statut<select id="d-st">${Object.entries(ST).map(([v, t]) => `<option value="${v}" ${i.statut === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
