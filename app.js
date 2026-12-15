@@ -59,15 +59,23 @@ async function supprimer(i) {
   $('#undo').onclick = async () => { await db.put(i); t.classList.add('hide'); load(); };
 }
 
+// Défilement infini : on affiche 4 hauteurs d'écran de fiches, puis 4 de plus à chaque fois qu'on approche du bas.
+const parPage = () => Math.ceil(4 * innerHeight / 100); // shortcut: ~100 px par fiche, suffisant pour dimensionner
+let limite = 0, total = 0;
+const filtreChange = () => { limite = 0; render(); };
+const suite = new IntersectionObserver(([e]) => { if (e.isIntersecting && limite < total) { limite += parPage(); render(); } }, { rootMargin: '600px' });
+
 function render() {
   const list = filtrer(items, filters(), tm.cfg().services).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('pri', b.dataset.s === statut));
   // rappel d'accueil : une fois quelques titres ajoutés, tant qu'aucune sauvegarde n'a été faite
   $('#hint').classList.toggle('hide', !(tm.cfg().gid && !localStorage.lastSync && !localStorage.hintOff && items.length >= 3));
   const q = $('#q').value.trim();
-  $('#list').innerHTML = list.map(card).join('') || (q
+  total = list.length; limite = Math.max(limite, parPage());
+  $('#list').innerHTML = list.slice(0, limite).map(card).join('') + (total > limite ? '<div id="more" style="height:1px"></div>' : '') || (q
     ? `<p class="mut">Rien pour « ${esc(q)} ». <button id="to-tmdb">Chercher sur TMDB</button></p>`
     : '<p class="mut">Rien ici. Ajoute un titre via l\'onglet Ajouter.</p>');
+  suite.disconnect(); if ($('#more')) suite.observe($('#more'));
 }
 
 function openItem(i) {
@@ -161,8 +169,8 @@ const switchTo = v => {
 
 // --- événements ---
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { switchTo(b.dataset.v); if (b.dataset.v === 'set') openSettings(); });
-document.querySelectorAll('#v-list input,#v-list select').forEach(el => el.oninput = render);
-$('#tabs').onclick = e => { if (e.target.dataset.s !== undefined) { statut = e.target.dataset.s; render(); } };
+document.querySelectorAll('#v-list input,#v-list select').forEach(el => el.oninput = filtreChange);
+$('#tabs').onclick = e => { if (e.target.dataset.s !== undefined) { statut = e.target.dataset.s; filtreChange(); } };
 $('#list').onclick = e => {
   if (e.target.id === 'to-tmdb') { switchTo('search'); $('#s-q').value = $('#q').value; return $('#s-go').click(); }
   const c = e.target.closest('.card');
