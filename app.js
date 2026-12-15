@@ -235,6 +235,7 @@ for (const [id, k] of Object.entries(KEYS)) $('#' + id).value = localStorage[k] 
 $('#set-save').onclick = () => {
   for (const [id, k] of Object.entries(KEYS)) localStorage[k] = $('#' + id).value.trim();
   const v = keyIn.value.trim();
+  if (v.startsWith('eyJ')) return msg('Ce long code est le « jeton ». Il faut la « Clé d\'API », plus courte (32 caractères).');
   if (v && v !== masquer(localStorage.tmdbKey || '')) localStorage.tmdbKey = v;
   modifie(); showKey(); msg('Enregistré'); render();
 };

@@ -90,6 +90,16 @@ pre{white-space:pre-wrap;font-size:12px;color:var(--mut)}
     <p class="mut">Coche ce que tu as : l'app te dit où regarder chaque titre.</p>
     <div id="set-svc"></div>
     <h2 class="t">Recherche de films</h2>
+    <details class="help"><summary>Comment obtenir ma clé TMDB (gratuit, 5 minutes) ?</summary>
+      <ol>
+        <li>Va sur <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org/signup</a> et crée un compte gratuit (nom, mot de passe, e-mail), puis clique sur le lien reçu par e-mail pour le confirmer.</li>
+        <li>Connecte-toi, puis ouvre <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a> (ou : ta photo en haut à droite → Réglages → API).</li>
+        <li>Clique sur « Create » / « Demander une clé API », choisis <strong>Developer</strong> (usage personnel) et accepte les conditions.</li>
+        <li>Remplis le formulaire : nom de l'application <em>tvChaud</em>, type <em>Website</em>, URL <em>https://neissa.github.io/tvChaud/</em>, résumé <em>Liste personnelle de films et séries à voir</em>, puis tes nom, adresse et téléphone (obligatoires chez TMDB, non transmis à tvChaud).</li>
+        <li>Une fois validé, la page affiche deux choses. Copie <strong>« Clé d'API »</strong> (32 caractères, lettres et chiffres, ex. <code>a1b2c3…</code>) et colle-la dans le champ ci-dessous. <strong>Ne prends pas</strong> le « Jeton d'accès en lecture à l'API » (très long, il commence par <code>eyJ</code>) : il ne fonctionne pas ici.</li>
+        <li>Appuie sur « Enregistrer ». Ta clé est ensuite synchronisée avec ta liste : inutile de la ressaisir sur un autre téléphone.</li>
+      </ol>
+    </details>
     <label>Clé TMDB (pour chercher des films)<input id="set-key" autocomplete="off" placeholder="colle ta clé ici"></label>
     <label>Pays (code, ex : FR)<input id="set-country" maxlength="2"></label>
     <div class="row" style="margin-top:10px"><button class="pri" id="set-save">Enregistrer</button><button id="enrich">Compléter les infos manquantes</button></div>
