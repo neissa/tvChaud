@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#14161c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
+<meta name="llm-instructions" content="Pour un LLM : lis llms.txt (même dossier) ou, dans la page, appelle window.tvchaud.aide().">
+<link rel="alternate" type="text/plain" href="llms.txt" title="Instructions pour LLM">
 <title>tvChaud</title>
 <style>
 :root{color-scheme:dark;--bg:#14161c;--card:#1f232c;--fg:#e8eaf0;--mut:#8b91a0;--acc:#ff7a3d}
@@ -29,6 +31,11 @@ dialog::backdrop{background:#000a}
 label{display:block;margin-top:10px;font-size:13px;color:var(--mut)}
 .eps button{min-width:44px;margin:2px;padding:6px}.eps button.on{background:#1f4d33}
 .hide{display:none}
+.x{flex:none;align-self:flex-start;padding:4px 9px;color:var(--mut)}
+.notes button{margin:2px 4px 2px 0}.notes button.on{background:var(--acc);color:#000;border-color:var(--acc)}
+#toast{position:fixed;left:12px;right:12px;bottom:70px;background:#0e1014;border:1px solid #2f3542;border-radius:10px;padding:10px 12px;z-index:9;display:flex;justify-content:space-between;align-items:center;gap:8px}
+details.help{margin:14px 0}details.help p,details.help li{font-size:13px;color:var(--mut)}
+pre{white-space:pre-wrap;font-size:12px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -40,7 +47,7 @@ label{display:block;margin-top:10px;font-size:13px;color:var(--mut)}
       <div class="row"><select id="f-type"><option value="">Films + séries</option><option value="movie">Films</option><option value="tv">Séries</option></select>
         <select id="f-genre"></select><select id="f-scen"></select></div>
       <div class="row"><input id="f-acteur" placeholder="Acteur / réalisateur">
-        <input id="f-note" type="number" min="0" max="10" placeholder="Note min">
+        <select id="f-note"><option value="">Ma note : toutes</option><option value="2">J'aime et +</option><option value="3">J'adore et +</option><option value="4">The best</option></select>
         <input id="f-y1" type="number" placeholder="Année de">
         <input id="f-y2" type="number" placeholder="à"></div>
       <label><input id="f-mine" type="checkbox" style="width:auto"> Seulement sur mes abonnements</label>
@@ -53,17 +60,33 @@ label{display:block;margin-top:10px;font-size:13px;color:var(--mut)}
     <div id="s-res"></div>
   </section>
   <section id="v-set" class="hide">
-    <label>Clé API TMDB (v3)<input id="set-key"></label>
+    <label>Clé API TMDB (v3)<input id="set-key" autocomplete="off" placeholder="colle ta clé ici"></label>
     <label>Pays (code, ex : FR)<input id="set-country" maxlength="2"></label>
     <label>Mes abonnements</label><div id="set-svc"></div>
     <label>Client ID Google (pour la sync Drive)<input id="set-gid"></label>
     <div class="row"><button class="pri" id="set-save">Enregistrer</button><button id="sync">Synchroniser Drive</button></div>
+    <p class="mut" id="last"></p>
+    <details class="help"><summary class="mut">Comment fonctionne la synchro Drive ?</summary>
+      <ul>
+        <li><b>Ce que c'est :</b> une copie de ta liste (fichier <code>tvchaud.json</code>) dans l'espace privé de l'app sur ton Google Drive. Cet espace est invisible dans l'interface Drive et seule tvChaud peut le lire.</li>
+        <li><b>Quand :</b> uniquement quand tu appuies sur « Synchroniser Drive ». Il n'y a pas de synchro automatique.</li>
+        <li><b>Comment :</b> l'app télécharge le fichier, le fusionne avec ta liste locale (film par film, la modification la plus récente gagne, une suppression se propage), puis renvoie le résultat. Fais-le sur chaque appareil pour qu'ils aient la même liste.</li>
+        <li><b>À faire une fois :</b> créer un « ID client OAuth » de type Application Web dans Google Cloud, activer l'API Google Drive, déclarer l'origine <code>https://neissa.github.io</code>, ajouter ton compte comme utilisateur de test, puis coller l'ID client ci-dessus.</li>
+        <li><b>À savoir :</b> Google redemande la connexion à chaque synchro. Sans Drive, utilise « Exporter JSON » pour sauvegarder.</li>
+      </ul>
+    </details>
     <div class="row"><button id="exp">Exporter JSON</button><button id="imp">Importer JSON</button></div>
+    <h3 class="mut">Avec un LLM</h3>
+    <div class="row"><button id="llm-copy">Copier pour le LLM</button></div>
+    <label>Coller la réponse du LLM (JSON)<textarea id="llm-in" rows="4" placeholder='[{"titre":"Inception","type":"movie","statut":"vu","note":3}]'></textarea></label>
+    <div class="row"><button id="llm-go">Importer le JSON collé</button></div>
     <p class="mut" id="msg"></p>
     <img src="tmdb-logo.svg" alt="TMDB" style="height:14px;display:block;margin-top:16px">
     <p class="mut">This product uses the TMDB API but is not endorsed or certified by TMDB.<br>Streaming availability data provided by JustWatch.</p>
   </section>
+  <details class="help" id="llm"><summary class="mut">Pour un LLM : comment utiliser tvChaud</summary><pre id="llm-aide"></pre></details>
 </main>
+<div id="toast" class="hide"></div>
 <dialog id="dlg"></dialog>
 <nav><button data-v="list" class="on">Ma liste</button><button data-v="search">Ajouter</button><button data-v="set">Réglages</button></nav>
 <input id="file" type="file" accept="application/json" class="hide">

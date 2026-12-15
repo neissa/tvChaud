@@ -4,6 +4,7 @@
 <script type="module">
 import { merge } from './db.js';
 import { filtrer } from './filter.js';
+import { migrerItem, marquerVu, masquer, normaliser, chercher, exportLLM, suggestions } from './util.js';
 const eq = (a, b, n) => { const ok = JSON.stringify(a) === JSON.stringify(b); out.textContent += (ok ? 'OK   ' : 'FAIL ') + n + '\n'; if (!ok) document.title = 'FAIL'; };
 
 // merge : le plus récent gagne, les suppressions se propagent
@@ -29,5 +30,38 @@ eq(ids({ y1: 2015 }), [1], 'année de');
 eq(ids({ y2: 2015 }), [2], 'année à');
 eq(ids({ mine: true }), [1], 'mes abonnements');
 eq(ids({ genre: 'Drame', q: 'dar' }), [1], 'genre + titre');
+
+// migration des notes /10 → 1-4
+eq([2, 5, 8, 9.5].map(n => migrerItem({ note: n }).note), [1, 2, 3, 4], 'migration note');
+eq(migrerItem({ note: 3, noteV: 2 }).note, 3, 'note déjà migrée intacte');
+eq(migrerItem({ note: null }).note, null, 'pas de note');
+
+// date et nombre de visionnages
+const T = '2026-12-15';
+eq(marquerVu({ statut: 'vu' }, T), { statut: 'vu', vuLe: T, vuFois: 1 }, 'vu → aujourd\'hui, 1 fois');
+eq(marquerVu({ statut: 'vu', vuLe: '2020-01-02', vuFois: 3 }, T).vuLe, '2020-01-02', 'date existante gardée');
+eq(marquerVu({ statut: 'avoir' }, T), { statut: 'avoir' }, 'pas vu → rien');
+
+// clé masquée
+eq(masquer('abcd1234efgh5678'), 'abcd••••••5678', 'masque clé');
+eq(masquer(''), '', 'masque vide');
+
+// import LLM
+const n1 = normaliser({ titre: 'Inception', type: 'movie', annee: 2010, statut: 'vu', note: 3, vuLe: '2026-05-01' }, [], T);
+eq([n1.titre, n1.statut, n1.note, n1.vuLe, n1.vuFois, n1.noteV], ['Inception', 'vu', 3, '2026-05-01', 1, 2], 'normaliser minimal');
+const n2 = normaliser({ titre: ' inception ', type: 'movie', note: 4 }, [n1], T);
+eq([n2.id === n1.id, n2.note, n2.vuLe], [true, 4, '2026-05-01'], 'dédoublonne titre+année, garde les dates');
+eq(normaliser({ titre: 'Dark', type: 'tv', tmdbId: 70523 }, [], T).id, 'tv-70523', 'id TMDB');
+for (const [m, nom] of [[{ titre: 'x', note: 7 }, 'note 7'], [{ titre: 'x', vuLe: '15/12/2026' }, 'date'], [{ titre: 'x', statut: 'fini' }, 'statut'], [{ type: 'movie' }, 'sans titre']]) {
+  let rejet = false; try { normaliser(m, [], T); } catch { rejet = true; }
+  eq(rejet, true, 'rejette ' + nom);
+}
+eq(chercher([{ id: 'a', titre: 'Dark', annee: 2017 }], 'dark', null)?.id, 'a', 'année manquante ne bloque pas');
+eq(chercher([{ id: 'a', titre: 'Dark', annee: 2017 }], 'Dark', 2019), undefined, 'années différentes = autre film');
+
+// export LLM
+const s = suggestions([{ id: 1, titre: 'A', note: 4 }, { id: 2, titre: 'B', note: 1 }, { id: 3, titre: 'C', statut: 'avoir' }]);
+eq([s.aimes.length, s.pasAimes.length, s.aVoir.length, s.dejaDansLaListe.length], [1, 1, 1, 3], 'suggestions');
+eq(exportLLM([{ id: 1, titre: 'A', note: 4, genres: [] }]).includes('"note":4'), true, 'export LLM compact');
 </script>
 <script>var out = document.getElementById('out')</script>

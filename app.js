@@ -2,6 +2,7 @@ import * as db from './db.js';
 import * as tm from './tmdb.js';
 import { filtrer } from './filter.js';
 import { sync } from './sync.js';
+import { NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -11,7 +12,13 @@ const err = e => navigator.onLine ? e.message : 'Hors ligne : utilise l\'ajout m
 const msg = t => $('#msg').textContent = t;
 let items = [], statut = '';
 
-const load = async () => { items = await db.all(); fillFilters(); render(); };
+const load = async () => {
+  items = await db.all();
+  const mig = items.map(migrerItem); // anciennes notes /10 → 1-4
+  const changed = mig.filter((m, k) => m !== items[k]);
+  if (changed.length) { await db.putMany(changed); items = mig; }
+  fillFilters(); render();
+};
 
 function fillFilters() {
   const uniq = k => [...new Set(items.flatMap(i => i[k] || []))].sort();
@@ -33,21 +40,38 @@ const isMine = p => tm.cfg().services.some(s => p.toLowerCase().includes(s));
 function card(i) {
   const seen = (i.vus || []).length, tot = Object.values(i.eps || {}).reduce((a, b) => a + b, 0);
   return `<div class="card" data-id="${esc(i.id)}">${i.affiche ? `<img src="${esc(i.affiche)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
-  <div><h3>${esc(i.titre)}</h3>
-  <div class="mut">${esc(i.annee || '')} · ${i.type === 'tv' ? 'Série' : 'Film'} · ${ST[i.statut]}${i.note != null ? ' · ★' + esc(i.note) : ''}${tot ? ` · ${seen}/${tot} ép.` : ''}</div>
+  <div style="flex:1"><h3>${esc(i.titre)}</h3>
+  <div class="mut">${esc(i.annee || '')} · ${i.type === 'tv' ? 'Série' : 'Film'} · ${ST[i.statut]}${tot ? ` · ${seen}/${tot} ép.` : ''}</div>
+  <div class="mut">${i.note ? `${EMOJI[i.note]} ${NOTES[i.note]}` : ''}${i.noteTmdb ? ` · TMDB ${i.noteTmdb.toFixed(1)}/10` : ''}${i.vuFois ? ` · vu ${i.vuFois}× (dernier : ${esc(i.vuLe || '?')})` : ''}</div>
   <div>${(i.providers || []).map(p => `<span class="chip ${isMine(p) ? 'ok' : ''}">${esc(p)}</span>`).join('')}</div>
-  <div>${(i.scenario || []).map(s => `<span class="chip">${esc(s)}</span>`).join('')}</div></div></div>`;
+  <div>${(i.scenario || []).map(s => `<span class="chip">${esc(s)}</span>`).join('')}</div></div>
+  <button class="x" title="Supprimer" aria-label="Supprimer ${esc(i.titre)}">✕</button></div>`;
+}
+
+// Suppression en un tap, avec « Annuler » pendant 6 s (l'item est gardé en mémoire).
+let undoTimer;
+async function supprimer(i) {
+  await db.remove(i); await load();
+  const t = $('#toast');
+  t.innerHTML = `${esc(i.titre)} supprimé <button id="undo">Annuler</button>`;
+  t.classList.remove('hide');
+  clearTimeout(undoTimer); undoTimer = setTimeout(() => t.classList.add('hide'), 6000);
+  $('#undo').onclick = async () => { await db.put(i); t.classList.add('hide'); load(); };
 }
 
 function render() {
   const list = filtrer(items, filters(), tm.cfg().services).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('pri', b.dataset.s === statut));
-  $('#list').innerHTML = list.map(card).join('') || '<p class="mut">Rien ici. Ajoute un titre via l\'onglet Ajouter.</p>';
+  const q = $('#q').value.trim();
+  $('#list').innerHTML = list.map(card).join('') || (q
+    ? `<p class="mut">Rien pour « ${esc(q)} ». <button id="to-tmdb">Chercher sur TMDB</button></p>`
+    : '<p class="mut">Rien ici. Ajoute un titre via l\'onglet Ajouter.</p>');
 }
 
 function openItem(i) {
   const d = $('#dlg'), vus = new Set(i.vus || []);
-  let maj = i.providersMaj;
+  let maj = i.providersMaj, note = i.note ?? null, tmdbN = i.noteTmdb, tmdbV = i.votesTmdb;
+  const tmdbTxt = () => tmdbN ? `Note TMDB : ${tmdbN.toFixed(1)}/10 (${tmdbV} votes)` : 'Note TMDB : inconnue';
   const scens = [...new Set([...Object.keys(tm.SCENARIOS), ...items.flatMap(x => x.scenario || [])])];
   const tot = Object.values(i.eps || {}).reduce((a, b) => a + b, 0);
   const field = (id, label, arr) => `<label>${label}<input id="${id}" value="${esc((arr || []).join(', '))}"></label>`;
@@ -55,7 +79,11 @@ function openItem(i) {
   <p>${esc(i.synopsis || '')}</p>
   ${field('d-genres', 'Genres (virgules)', i.genres)}${field('d-real', 'Réalisateurs', i.realisateurs)}${field('d-act', 'Acteurs', i.acteurs)}
   <label>Statut<select id="d-st">${Object.entries(ST).map(([v, t]) => `<option value="${v}" ${i.statut === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-  <label>Note /10<input id="d-note" type="number" min="0" max="10" step="0.5" value="${esc(i.note ?? '')}"></label>
+  <label>Ma note</label><div class="notes">${[1, 2, 3, 4].map(n => `<button type="button" data-n="${n}" class="${note === n ? 'on' : ''}">${EMOJI[n]} ${NOTES[n]}</button>`).join('')}</div>
+  <p class="mut" id="d-tmdb">${tmdbTxt()}</p>
+  <div class="row"><label>Dernier visionnage<input id="d-vule" type="date" value="${esc(i.vuLe || '')}"></label>
+  <label>Nombre de fois<input id="d-fois" type="number" min="0" value="${esc(i.vuFois || '')}"></label></div>
+  <button type="button" id="d-revu">Revu aujourd'hui (+1)</button>
   <label>Avis<textarea id="d-avis" rows="3">${esc(i.avis)}</textarea></label>
   ${field('d-tags', 'Tags (virgules)', i.tags)}
   <label>Type de scénario</label><div>${scens.map(s => `<label style="display:inline-block;margin-right:8px"><input type="checkbox" class="d-sc" value="${esc(s)}" ${(i.scenario || []).includes(s) ? 'checked' : ''} style="width:auto"> ${esc(s)}</label>`).join('')}</div>
@@ -69,18 +97,25 @@ function openItem(i) {
   d.onclick = async e => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.e) mark(b.dataset.e, !vus.has(b.dataset.e));
+    if (b.dataset.n) { // re-cliquer la note choisie l'efface
+      note = note === +b.dataset.n ? null : +b.dataset.n;
+      d.querySelectorAll('[data-n]').forEach(x => x.classList.toggle('on', +x.dataset.n === note));
+    } else if (b.id === 'd-revu') {
+      $('#d-vule').value = aujourdhui();
+      $('#d-fois').value = (+$('#d-fois').value || 0) + 1;
+    } else if (b.dataset.e) mark(b.dataset.e, !vus.has(b.dataset.e));
     else if (b.dataset.all) {
       const ks = [...d.querySelectorAll(`[data-e^="${b.dataset.all}x"]`)].map(x => x.dataset.e);
       const on = !ks.every(k => vus.has(k));
       ks.forEach(k => mark(k, on));
     } else if (b.id === 'd-close') d.close();
-    else if (b.id === 'd-del' && confirm('Supprimer ?')) { await db.remove(i); d.close(); load(); }
+    else if (b.id === 'd-del') { d.close(); supprimer(i); }
     else if (b.id === 'd-ref') {
       try {
         const x = await tm.details(i.type, i.tmdbId);
         $('#d-prov').value = x.providers.join(', ');
-        maj = x.providersMaj;
+        maj = x.providersMaj; tmdbN = x.noteTmdb; tmdbV = x.votesTmdb;
+        $('#d-tmdb').textContent = tmdbTxt();
       } catch (x) { alert(err(x)); }
     } else if (b.id === 'd-save') {
       let st = $('#d-st').value;
@@ -88,25 +123,26 @@ function openItem(i) {
         if (tot && vus.size === tot) st = 'vu';
         else if (vus.size && st === 'avoir') st = 'encours';
       }
-      const n = $('#d-note').value;
-      await db.put({
-        ...i, statut: st, note: n === '' ? null : +n, avis: $('#d-avis').value, tags: csv($('#d-tags').value),
+      await db.put(marquerVu({
+        ...i, statut: st, note, noteV: 2, noteTmdb: tmdbN, votesTmdb: tmdbV,
+        vuLe: $('#d-vule').value || null, vuFois: +$('#d-fois').value || 0,
+        avis: $('#d-avis').value, tags: csv($('#d-tags').value),
         genres: csv($('#d-genres').value), realisateurs: csv($('#d-real').value), acteurs: csv($('#d-act').value),
         scenario: [...d.querySelectorAll('.d-sc:checked')].map(x => x.value),
         providers: csv($('#d-prov').value), providersMaj: maj, vus: [...vus],
-      });
+      }, aujourdhui()));
       d.close(); load();
     }
   };
   d.showModal();
 }
 
-async function addTmdb(type, id) {
-  const key = `${type}-${id}`, ex = items.find(i => i.id === key);
-  if (ex) return openItem(ex);
+// Ajoute depuis TMDB avec le statut choisi ; une série « déjà vue » a tous ses épisodes cochés.
+async function addTmdb(type, id, st = 'avoir') {
   const { scenarioAuto, ...x } = await tm.details(type, id);
-  await db.put({ ...x, id: key, statut: 'avoir', note: null, avis: '', tags: [], scenario: scenarioAuto, vus: [] });
-  await load(); switchTo('list');
+  const vus = st === 'vu' && x.eps ? Object.entries(x.eps).flatMap(([n, c]) => Array.from({ length: c }, (_, k) => `${n}x${k + 1}`)) : [];
+  await db.put(marquerVu({ ...x, id: `${type}-${id}`, statut: st, note: null, noteV: 2, avis: '', tags: [], scenario: scenarioAuto, vus }, aujourdhui()));
+  await load();
 }
 
 const switchTo = v => {
@@ -118,21 +154,36 @@ const switchTo = v => {
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { switchTo(b.dataset.v); if (b.dataset.v === 'set') openSettings(); });
 document.querySelectorAll('#v-list input,#v-list select').forEach(el => el.oninput = render);
 $('#tabs').onclick = e => { if (e.target.dataset.s !== undefined) { statut = e.target.dataset.s; render(); } };
-$('#list').onclick = e => { const c = e.target.closest('.card'); if (c) openItem(items.find(i => i.id === c.dataset.id)); };
+$('#list').onclick = e => {
+  if (e.target.id === 'to-tmdb') { switchTo('search'); $('#s-q').value = $('#q').value; return $('#s-go').click(); }
+  const c = e.target.closest('.card');
+  if (!c) return;
+  const i = items.find(x => x.id === c.dataset.id);
+  if (e.target.closest('.x')) supprimer(i); else openItem(i);
+};
 
 // pas de "&&" : un onkeydown qui renvoie false annule la saisie
 $('#s-q').onkeydown = e => { if (e.key === 'Enter') $('#s-go').click(); };
+let found = [];
+const dejaLa = x => chercher(items, x.title || x.name, +(x.release_date || x.first_air_date || '').slice(0, 4) || null, `${x.media_type}-${x.id}`);
+function renderRes() {
+  $('#s-res').innerHTML = found.map(x => {
+    const mine = dejaLa(x);
+    return `<div class="card" data-t="${esc(x.media_type)}" data-id="${esc(x.id)}">${x.poster_path ? `<img src="https://image.tmdb.org/t/p/w185${esc(x.poster_path)}" alt="">` : '<div class="ph"></div>'}
+      <div style="flex:1"><h3>${esc(x.title || x.name)}</h3><div class="mut">${esc((x.release_date || x.first_air_date || '').slice(0, 4))} · ${x.media_type === 'tv' ? 'Série' : 'Film'}${x.vote_average ? ` · TMDB ${x.vote_average.toFixed(1)}/10` : ''}</div>
+      <p class="mut">${esc((x.overview || '').slice(0, 120))}</p>
+      ${mine ? '<span class="chip ok">Dans ma liste</span>' : '<button data-st="avoir">+ À voir</button> <button data-st="vu">+ Déjà vu</button>'}</div></div>`;
+  }).join('') || '<p class="mut">Aucun résultat</p>';
+}
 $('#s-go').onclick = async () => {
-  try {
-    const r = await tm.search($('#s-q').value);
-    $('#s-res').innerHTML = r.map(x => `<div class="card" data-t="${esc(x.media_type)}" data-id="${esc(x.id)}">${x.poster_path ? `<img src="https://image.tmdb.org/t/p/w185${esc(x.poster_path)}" alt="">` : '<div class="ph"></div>'}
-      <div><h3>${esc(x.title || x.name)}</h3><div class="mut">${esc((x.release_date || x.first_air_date || '').slice(0, 4))} · ${x.media_type === 'tv' ? 'Série' : 'Film'}</div>
-      <p class="mut">${esc((x.overview || '').slice(0, 120))}</p></div></div>`).join('') || '<p class="mut">Aucun résultat</p>';
-  } catch (e) { $('#s-res').textContent = err(e); }
+  try { found = await tm.search($('#s-q').value); renderRes(); } catch (e) { $('#s-res').textContent = err(e); }
 };
 $('#s-res').onclick = async e => {
-  const c = e.target.closest('.card');
-  if (c) try { await addTmdb(c.dataset.t, c.dataset.id); } catch (x) { alert(err(x)); }
+  const c = e.target.closest('.card'), b = e.target.closest('button[data-st]');
+  if (!c) return;
+  if (!b) { const i = dejaLa(found.find(x => String(x.id) === c.dataset.id && x.media_type === c.dataset.t)); return i && openItem(i); }
+  b.disabled = true;
+  try { await addTmdb(c.dataset.t, c.dataset.id, b.dataset.st); renderRes(); } catch (x) { b.disabled = false; alert(err(x)); }
 };
 
 // Ajout hors ligne : prompt() = le plus court ; à remplacer par un vrai formulaire si l'usage est fréquent.
@@ -142,7 +193,7 @@ $('#manual').onclick = async () => {
   const tv = confirm('Série ? OK = série, Annuler = film');
   const annee = +prompt('Année ?') || null;
   const eps = tv ? Object.fromEntries(csv(prompt('Épisodes par saison, ex : 10,8,8') || '').map(Number).filter(n => n > 0).map((n, k) => [k + 1, n])) : null;
-  await db.put({ id: 'm-' + Date.now(), type: tv ? 'tv' : 'movie', titre, annee, genres: [], realisateurs: [], acteurs: [], statut: 'avoir', note: null, avis: '', tags: [], scenario: [], providers: [], vus: [], eps });
+  await db.put({ id: 'm-' + Date.now(), type: tv ? 'tv' : 'movie', titre, annee, genres: [], realisateurs: [], acteurs: [], statut: 'avoir', note: null, noteV: 2, avis: '', tags: [], scenario: [], providers: [], vus: [], eps });
   await load(); switchTo('list');
 };
 
@@ -166,15 +217,28 @@ async function openSettings() {
   try { localStorage.provList = JSON.stringify(await tm.providerList()); renderSvc(); } catch { /* liste de secours */ }
 }
 
-const KEYS = { 'set-key': 'tmdbKey', 'set-country': 'country', 'set-gid': 'gid' };
+// Clé TMDB : affichée masquée (abcd••••••wxyz) ; au focus le champ se vide pour en saisir une autre.
+const keyIn = $('#set-key');
+const showKey = () => { keyIn.value = masquer(localStorage.tmdbKey || ''); };
+keyIn.onfocus = () => { if (keyIn.value === masquer(localStorage.tmdbKey || '')) keyIn.value = ''; };
+keyIn.onblur = () => { if (!keyIn.value) showKey(); };
+showKey();
+const KEYS = { 'set-country': 'country', 'set-gid': 'gid' };
 for (const [id, k] of Object.entries(KEYS)) $('#' + id).value = localStorage[k] || '';
-$('#set-save').onclick = () => { for (const [id, k] of Object.entries(KEYS)) localStorage[k] = $('#' + id).value.trim(); msg('Enregistré'); render(); };
+$('#set-save').onclick = () => {
+  for (const [id, k] of Object.entries(KEYS)) localStorage[k] = $('#' + id).value.trim();
+  const v = keyIn.value.trim();
+  if (v && v !== masquer(localStorage.tmdbKey || '')) localStorage.tmdbKey = v;
+  showKey(); msg('Enregistré'); render();
+};
+const lastSync = () => $('#last').textContent = localStorage.lastSync ? 'Dernière synchro : ' + new Date(localStorage.lastSync).toLocaleString() : 'Jamais synchronisé sur cet appareil.';
+lastSync();
 $('#sync').onclick = async () => {
   try {
     if (!tm.cfg().gid) throw new Error('Client ID Google manquant');
     msg('Synchronisation…');
     const n = await sync(tm.cfg().gid);
-    await load(); msg(`Sync OK (${n} éléments)`);
+    await load(); lastSync(); msg(`Sync OK (${n} éléments)`);
   } catch (e) { msg(err(e)); }
 };
 $('#exp').onclick = async () => {
@@ -192,6 +256,45 @@ $('#file').onchange = async e => {
     await load(); msg('Import OK');
   } catch (x) { msg(x.message); }
   e.target.value = '';
+};
+
+// --- LLM : copier-coller et interface window.tvchaud (voir AIDE dans util.js) ---
+async function upsert(m) { const it = normaliser(m, items); await db.put(it); items = await db.all(); return it; }
+async function importer(j) {
+  const arr = Array.isArray(j) ? j : j?.items;
+  if (!Array.isArray(arr)) throw new Error('Tableau JSON attendu');
+  let ajoutes = 0; const erreurs = [];
+  for (const m of arr) {
+    try { await upsert(m); ajoutes++; } catch (e) { erreurs.push(`${m?.titre ?? '?'} : ${e.message}`); }
+  }
+  await load();
+  return { ajoutes, erreurs };
+}
+$('#llm-copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(exportLLM(items)); msg('Copié : colle-le dans ton LLM.'); } catch { msg('Copie impossible sur ce navigateur.'); }
+};
+$('#llm-go').onclick = async () => {
+  try {
+    const txt = $('#llm-in').value.replace(/^\s*```(?:json)?|```\s*$/g, ''); // les LLM entourent souvent le JSON de ```
+    const r = await importer(JSON.parse(txt));
+    msg(`${r.ajoutes} ajouté(s) ou mis à jour.${r.erreurs.length ? ' Ignorés : ' + r.erreurs.join(' ; ') : ''}`);
+    if (!r.erreurs.length) $('#llm-in').value = '';
+  } catch (e) { msg('JSON invalide : ' + e.message); }
+};
+$('#llm-aide').textContent = AIDE;
+window.tvchaud = {
+  aide: () => AIDE,
+  schema: () => ({ statut: ['avoir', 'encours', 'vu'], type: ['movie', 'tv'], note: NOTES, vuLe: 'AAAA-MM-JJ', vuFois: 'entier >= 0' }),
+  lister: f => filtrer(items, f || {}, tm.cfg().services),
+  ajouter: async m => { const it = await upsert(m); await load(); return it; },
+  modifier: async (id, champs) => {
+    const ex = items.find(i => i.id === id);
+    if (!ex) throw new Error('id inconnu : ' + id);
+    const it = await upsert({ ...ex, ...champs, id }); await load(); return it;
+  },
+  supprimer: async id => { const ex = items.find(i => i.id === id); if (!ex) throw new Error('id inconnu : ' + id); await db.remove(ex); await load(); },
+  importer,
+  suggestions: () => suggestions(items),
 };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

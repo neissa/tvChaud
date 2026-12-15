@@ -47,5 +47,6 @@ export async function sync(clientId) {
       body: `--${b}\r\nContent-Type: application/json\r\n\r\n${meta}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${data}\r\n--${b}--`,
     });
   }
+  localStorage.lastSync = new Date().toISOString();
   return merged.filter(i => !i.deleted).length;
 }

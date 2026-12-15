@@ -39,6 +39,7 @@ export async function details(type, tmdbId) {
     titre: d.title || d.name,
     annee: +(d.release_date || d.first_air_date || '0').slice(0, 4) || null,
     synopsis: d.overview || '',
+    noteTmdb: d.vote_average || null, votesTmdb: d.vote_count || 0,
     affiche: d.poster_path ? 'https://image.tmdb.org/t/p/w185' + d.poster_path : '',
     genres: d.genres.map(g => g.name),
     realisateurs: type === 'movie'

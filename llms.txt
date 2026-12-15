@@ -1,0 +1,27 @@
+# tvChaud
+
+tvChaud : liste personnelle de films et séries. Les données sont dans le navigateur de l'utilisateur.
+
+PARLER À L'APP (console JS de la page) : window.tvchaud
+  aide()                  ce texte
+  schema()                valeurs autorisées
+  lister(filtre?)         items ; filtre : {statut, type, q, genre, note}
+  ajouter(item)           ajoute ou met à jour (même titre + année = même film) ; renvoie l'item
+  modifier(id, champs)    met à jour des champs d'un item
+  supprimer(id)           supprime un item
+  importer(json)          tableau d'items (ou {items:[…]}) ; renvoie {ajoutes, erreurs}
+  suggestions()           mes notes, dates et genres : la base pour recommander
+
+ITEM (titre et type suffisent pour ajouter) :
+  titre: texte, type: "movie" | "tv", annee: 2010
+  statut: "avoir" | "encours" | "vu"
+  note: 1 = j'aime pas, 2 = j'aime, 3 = j'adore, 4 = the best   (MA note, pas celle de TMDB)
+  vuLe: "AAAA-MM-JJ" (dernier visionnage), vuFois: nombre de visionnages
+  avis: texte, tags: [texte], genres: [texte], tmdbId: nombre (optionnel)
+  noteTmdb: note des autres sur 10, lecture seule
+Statut "vu" sans date : vuLe = aujourd'hui et vuFois = 1.
+
+REMPLIR : « j'ai vu Inception en mai, j'adore » →
+  ajouter({titre:"Inception", type:"movie", annee:2010, statut:"vu", note:3, vuLe:"2026-05-01", vuFois:1})
+SUGGÉRER : appelle suggestions(), propose des titres absents de la liste, demande avant d'ajouter.
+SANS ACCÈS À LA PAGE : renvoie à l'utilisateur un tableau JSON d'items à coller dans Réglages > Coller du JSON.
