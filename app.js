@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as tm from './tmdb.js';
 import { filtrer } from './filter.js';
 import { sync, envoyerCopie, connecte } from './sync.js';
-import { SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
+import { completer, incomplet, SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -42,7 +42,7 @@ function card(i) {
   return `<div class="card" data-id="${esc(i.id)}">${i.affiche ? `<img src="${esc(i.affiche)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
   <div style="flex:1"><h3>${esc(i.titre)}</h3>
   <div class="mut">${esc(i.annee || '')} · ${i.type === 'tv' ? 'Série' : 'Film'} · ${ST[i.statut]}${tot ? ` · ${seen}/${tot} ép.` : ''}</div>
-  <div class="mut">${i.note ? `${EMOJI[i.note]} ${NOTES[i.note]}` : ''}${i.noteTmdb ? ` · TMDB ${i.noteTmdb.toFixed(1)}/10` : ''}${i.vuFois ? ` · vu ${i.vuFois}× (dernier : ${esc(i.vuLe || '?')})` : ''}</div>
+  <div class="mut">${[i.note ? `${EMOJI[i.note]} ${NOTES[i.note]}` : '', i.noteTmdb ? `TMDB ${i.noteTmdb.toFixed(1)}/10` : '', i.vuFois ? `vu ${i.vuFois}× (dernier : ${esc(i.vuLe || '?')})` : ''].filter(Boolean).join(' · ')}</div>
   <div>${(i.providers || []).map(p => `<span class="chip ${isMine(p) ? 'ok' : ''}">${esc(p)}</span>`).join('')}</div>
   <div>${(i.scenario || []).map(s => `<span class="chip">${esc(s)}</span>`).join('')}</div></div>
   <button class="x" title="Supprimer" aria-label="Supprimer ${esc(i.titre)}">✕</button></div>`;
@@ -266,13 +266,36 @@ $('#file').onchange = async e => {
     const j = JSON.parse(await e.target.files[0].text());
     if (!Array.isArray(j) || j.some(i => !i || !i.id)) throw new Error('Fichier invalide');
     await db.putMany(db.merge(await db.allRaw(), j));
-    await load(); msg('✓ Copie restaurée.');
+    await load(); msg('✓ Copie restaurée.'); enrichirTout();
   } catch (x) { msg(x.message); }
   e.target.value = '';
 };
 
 // --- LLM : copier-coller et interface window.tvchaud (voir AIDE dans util.js) ---
 async function upsert(m) { const it = normaliser(m, items); await db.put(it); items = await db.all(); return it; }
+// Complète depuis TMDB les fiches sans données (ex : ajoutées par un LLM avec seulement titre + année). Une seule passe à la fois.
+let enCours = null;
+function enrichirTout() {
+  if (enCours) return enCours;
+  const restants = () => items.filter(i => incomplet(i)).length;
+  if (!tm.cfg().key) return Promise.resolve({ completes: 0, introuvables: [], restants: restants(), erreur: 'Clé TMDB manquante (Réglages).' });
+  if (!navigator.onLine) return Promise.resolve({ completes: 0, introuvables: [], restants: restants(), erreur: 'Hors ligne.' });
+  enCours = (async () => {
+    let completes = 0, erreur; const introuvables = [];
+    for (const i of items.filter(x => incomplet(x))) {
+      try {
+        const id = i.tmdbId || await tm.trouverId(i.titre, i.annee, i.type);
+        if (!id) { await db.put({ ...i, tmdbEssai: Date.now() }); introuvables.push(i.titre); continue; }
+        await db.put(completer(i, await tm.details(i.type, id)));
+        completes++;
+      } catch (e) { erreur = err(e); break; } // clé refusée, quota ou réseau : inutile de continuer
+    }
+    await load();
+    return { completes, introuvables, restants: restants(), ...(erreur && { erreur }) };
+  })().finally(() => { enCours = null; });
+  return enCours;
+}
+
 async function importer(j) {
   const arr = Array.isArray(j) ? j : j?.items;
   if (!Array.isArray(arr)) throw new Error('Tableau JSON attendu');
@@ -281,6 +304,7 @@ async function importer(j) {
     try { await upsert(m); ajoutes++; } catch (e) { erreurs.push(`${m?.titre ?? '?'} : ${e.message}`); }
   }
   await load();
+  enrichirTout(); // en arrière-plan ; le LLM peut attendre la fin avec completer()
   return { ajoutes, erreurs };
 }
 $('#llm-copy').onclick = async () => {
@@ -299,7 +323,8 @@ window.tvchaud = {
   aide: () => AIDE,
   schema: () => ({ statut: ['avoir', 'encours', 'vu'], type: ['movie', 'tv'], note: NOTES, vuLe: 'AAAA-MM-JJ', vuFois: 'entier >= 0' }),
   lister: f => filtrer(items, f || {}, tm.cfg().services),
-  ajouter: async m => { const it = await upsert(m); await load(); return it; },
+  ajouter: async m => { const it = await upsert(m); await load(); enrichirTout(); return it; },
+  completer: enrichirTout,
   modifier: async (id, champs) => {
     const ex = items.find(i => i.id === id);
     if (!ex) throw new Error('id inconnu : ' + id);
@@ -310,5 +335,11 @@ window.tvchaud = {
   suggestions: () => suggestions(items),
 };
 
+$('#enrich').onclick = async () => {
+  msg('Recherche des infos manquantes…');
+  const r = await enrichirTout();
+  msg(r.erreur ? r.erreur : `${r.completes} fiche(s) complétée(s)${r.introuvables.length ? ` ; introuvable : ${r.introuvables.join(', ')}` : ''}.`);
+};
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-load();
+load().then(enrichirTout);

@@ -69,6 +69,22 @@ export function normaliser(m, existants = [], today = aujourdhui()) {
   return marquerVu(out, today);
 }
 
+// Complète une fiche avec les données TMDB (x = résultat de tmdb.details) SANS écraser ce que l'utilisateur ou un LLM a saisi.
+const vide = v => v == null || v === '' || (Array.isArray(v) && !v.length);
+export function completer(i, x) {
+  const out = { ...i, tmdbId: i.tmdbId || x.tmdbId };
+  for (const k of ['affiche', 'synopsis', 'genres', 'realisateurs', 'acteurs', 'noteTmdb', 'votesTmdb', 'annee']) if (vide(i[k])) out[k] = x[k];
+  if (vide(i.scenario)) out.scenario = x.scenarioAuto || [];
+  if (i.type === 'tv' && vide(i.eps)) out.eps = x.eps;
+  out.providers = [...new Set([...(i.providers || []), ...(x.providers || [])])]; // garde DVD / NAS
+  out.providersMaj = x.providersMaj;
+  delete out.tmdbEssai;
+  return out;
+}
+// À compléter : aucune donnée TMDB, et pas déjà essayé depuis moins de 7 jours sans succès.
+export const incomplet = (i, maintenant = Date.now()) =>
+  !i.deleted && !i.affiche && !i.noteTmdb && !(i.tmdbEssai && maintenant - i.tmdbEssai < 7 * 864e5);
+
 const compact = i => Object.fromEntries(Object.entries({
   id: i.id, titre: i.titre, annee: i.annee, type: i.type, statut: i.statut, note: i.note, vuLe: i.vuLe,
   vuFois: i.vuFois, genres: i.genres, realisateurs: i.realisateurs, acteurs: (i.acteurs || []).slice(0, 5), noteTmdb: i.noteTmdb,
@@ -95,6 +111,7 @@ PARLER À L'APP (console JS de la page) : window.tvchaud
   modifier(id, champs)    met à jour des champs d'un item
   supprimer(id)           supprime un item
   importer(json)          tableau d'items (ou {items:[…]}) ; renvoie {ajoutes, erreurs}
+  completer()             va chercher sur TMDB les infos manquantes des fiches ; renvoie {completes, introuvables, restants}
   suggestions()           mes notes, dates et genres : la base pour recommander
 
 ITEM (titre et type suffisent pour ajouter) :
@@ -106,6 +123,9 @@ ITEM (titre et type suffisent pour ajouter) :
   providers: où le regarder, ex ["Netflix"], ["DVD"] ou ["NAS"] (DVD et NAS = sources locales de l'utilisateur)
   noteTmdb: note des autres sur 10, lecture seule
 Statut "vu" sans date : vuLe = aujourd'hui et vuFois = 1.
+COMPLÉTER : l'app récupère seule depuis TMDB l'affiche, le synopsis, les genres, réalisateurs, acteurs, la note TMDB et les plateformes
+  (titre + année suffisent ; ajoute tmdbId si tu le connais, c'est plus fiable). Ça ne remplace jamais ce que tu as saisi.
+  Après un ajout en masse, appelle await completer() : renvoie {completes, introuvables:[titres], restants}. Nécessite la clé TMDB de l'utilisateur.
 
 REMPLIR : « j'ai vu Inception en mai, j'adore » →
   ajouter({titre:"Inception", type:"movie", annee:2010, statut:"vu", note:3, vuLe:"2026-05-01", vuFois:1})

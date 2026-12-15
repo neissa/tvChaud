@@ -10,6 +10,7 @@ PARLER À L'APP (console JS de la page) : window.tvchaud
   modifier(id, champs)    met à jour des champs d'un item
   supprimer(id)           supprime un item
   importer(json)          tableau d'items (ou {items:[…]}) ; renvoie {ajoutes, erreurs}
+  completer()             va chercher sur TMDB les infos manquantes des fiches ; renvoie {completes, introuvables, restants}
   suggestions()           mes notes, dates et genres : la base pour recommander
 
 ITEM (titre et type suffisent pour ajouter) :
@@ -21,6 +22,9 @@ ITEM (titre et type suffisent pour ajouter) :
   providers: où le regarder, ex ["Netflix"], ["DVD"] ou ["NAS"] (DVD et NAS = sources locales de l'utilisateur)
   noteTmdb: note des autres sur 10, lecture seule
 Statut "vu" sans date : vuLe = aujourd'hui et vuFois = 1.
+COMPLÉTER : l'app récupère seule depuis TMDB l'affiche, le synopsis, les genres, réalisateurs, acteurs, la note TMDB et les plateformes
+  (titre + année suffisent ; ajoute tmdbId si tu le connais, c'est plus fiable). Ça ne remplace jamais ce que tu as saisi.
+  Après un ajout en masse, appelle await completer() : renvoie {completes, introuvables:[titres], restants}. Nécessite la clé TMDB de l'utilisateur.
 
 REMPLIR : « j'ai vu Inception en mai, j'adore » →
   ajouter({titre:"Inception", type:"movie", annee:2010, statut:"vu", note:3, vuLe:"2026-05-01", vuFois:1})

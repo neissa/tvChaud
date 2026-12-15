@@ -4,7 +4,7 @@
 <script type="module">
 import { merge } from './db.js';
 import { filtrer } from './filter.js';
-import { jetonValide, estLocale, migrerItem, marquerVu, masquer, normaliser, chercher, exportLLM, suggestions } from './util.js';
+import { completer, incomplet, jetonValide, estLocale, migrerItem, marquerVu, masquer, normaliser, chercher, exportLLM, suggestions } from './util.js';
 const eq = (a, b, n) => { const ok = JSON.stringify(a) === JSON.stringify(b); out.textContent += (ok ? 'OK   ' : 'FAIL ') + n + '\n'; if (!ok) document.title = 'FAIL'; };
 
 // merge : le plus récent gagne, les suppressions se propagent
@@ -62,6 +62,15 @@ eq(chercher([{ id: 'a', titre: 'Dark', annee: 2017 }], 'Dark', 2019), undefined,
 // sources locales DVD / NAS
 eq(normaliser({ titre: 'Alien', type: 'movie', providers: ['NAS'] }, [], T).providers, ['NAS'], 'LLM : providers NAS');
 eq(['dvd', ' NAS ', 'Netflix'].map(estLocale), [true, true, false], 'estLocale');
+
+// compléter une fiche depuis TMDB sans rien écraser
+const X = { tmdbId: 238, affiche: 'a.jpg', synopsis: 's', genres: ['Drame'], realisateurs: ['FFC'], acteurs: ['Brando'], noteTmdb: 8.7, votesTmdb: 20000, annee: 1972, scenarioAuto: ['huis clos'], providers: ['Netflix'], providersMaj: 5, eps: null };
+const c1 = completer({ id: 'm-1', type: 'movie', titre: 'Le Parrain', annee: 1972, statut: 'vu', note: 4, avis: 'culte', genres: [], acteurs: [], providers: ['NAS'], vuFois: 2 }, X);
+eq([c1.id, c1.tmdbId, c1.affiche, c1.genres, c1.note, c1.avis, c1.statut, c1.vuFois], ['m-1', 238, 'a.jpg', ['Drame'], 4, 'culte', 'vu', 2], 'compléter : remplit le vide, garde le reste');
+eq(c1.providers, ['NAS', 'Netflix'], 'compléter : garde NAS + plateformes TMDB');
+eq(completer({ id: 'x', type: 'movie', titre: 'T', genres: ['Mes genres'], synopsis: 'le mien' }, X).genres, ['Mes genres'], 'compléter : ne remplace pas un genre saisi');
+eq([incomplet({ titre: 'A' }, 1e12), incomplet({ titre: 'A', affiche: 'x' }, 1e12), incomplet({ titre: 'A', noteTmdb: 7 }, 1e12), incomplet({ titre: 'A', deleted: true }, 1e12)], [true, false, false, false], 'incomplet');
+eq([incomplet({ titre: 'A', tmdbEssai: 1e12 - 864e5 }, 1e12), incomplet({ titre: 'A', tmdbEssai: 1e12 - 8 * 864e5 }, 1e12)], [false, true], 'incomplet : pas de nouvel essai avant 7 jours');
 
 // jeton Google
 eq([jetonValide(2000, 1000), jetonValide(1000, 1000), jetonValide(0, 1000)], [true, false, false], 'jeton valide / expiré');

@@ -29,7 +29,14 @@ const get = async (path, params = {}) => {
 export const providerList = async () => (await get('/watch/providers/movie', { watch_region: cfg().country.toUpperCase() }))
   .results.sort((a, b) => a.display_priority - b.display_priority).slice(0, 40).map(p => p.provider_name);
 
-export const search =async q => (await get('/search/multi', { query: q, include_adult: 'false' }))
+// Retrouve l'id TMDB d'un titre (même année, à un an près) : sert à compléter les fiches ajoutées sans id.
+export async function trouverId(titre, annee, type) {
+  const r = (await get(`/search/${type}`, { query: titre, include_adult: 'false' })).results;
+  const an = x => +(x.release_date || x.first_air_date || '').slice(0, 4);
+  return (annee ? r.find(x => an(x) === annee) || r.find(x => Math.abs(an(x) - annee) <= 1) : r[0])?.id || null;
+}
+
+export const search = async q => (await get('/search/multi', { query: q, include_adult: 'false' }))
   .results.filter(r => r.media_type === 'movie' || r.media_type === 'tv');
 
 export async function details(type, tmdbId) {
