@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Règles de confidentialité — tvChaud</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;font:16px/1.55 system-ui,sans-serif;background:#14161c;color:#e8eaf0}
+main{max-width:720px;margin:auto;padding:20px 16px 60px}
+h1{font-size:26px}h2{font-size:19px;margin-top:28px}
+a{color:#ff7a3d}.mut{color:#8b91a0;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<p><a href="./">← Retour à tvChaud</a></p>
+<h1>Règles de confidentialité</h1>
+<p class="mut">Dernière mise à jour : 15 décembre 2026</p>
+
+<p>tvChaud est une application personnelle et gratuite pour suivre les films et séries que l'on veut voir ou que l'on a vus, et savoir où les regarder. Elle n'a aucun but commercial. Cette page explique, simplement, quelles données elle utilise et où elles vont.</p>
+
+<h2>En résumé</h2>
+<ul>
+  <li>Ta liste reste <strong>sur ton appareil</strong>. Le développeur n'a ni serveur, ni base de données, ni accès à tes données.</li>
+  <li>Il n'y a <strong>pas de compte</strong>, pas de publicité, pas de mesure d'audience et pas de traceur.</li>
+  <li>La sauvegarde Google Drive est <strong>facultative</strong> et ne concerne qu'un fichier privé de l'application.</li>
+</ul>
+
+<h2>Les données que l'application utilise</h2>
+<p>Ta liste (titres, statuts, notes, avis, étiquettes, dates et nombre de visionnages, progression des épisodes) et tes réglages (pays, abonnements, clé TMDB, éventuellement un identifiant client Google) sont enregistrés dans le stockage de ton navigateur (IndexedDB et stockage local du site). Ils ne quittent pas ton appareil, sauf dans les cas décrits ci-dessous. Les effacer se fait en supprimant les données du site dans ton navigateur ou en désinstallant l'application.</p>
+
+<h2>TMDB et JustWatch (recherche de films)</h2>
+<p>Pour chercher un titre et afficher affiche, synopsis, casting, note et plateformes de streaming, l'application envoie des requêtes à l'API de TMDB (<code>api.themoviedb.org</code>) avec ta propre clé API, et charge les affiches depuis <code>image.tmdb.org</code>. TMDB reçoit donc les titres que tu recherches ou ajoutes, ta clé API et, comme tout site web, ton adresse IP. Les informations sur les plateformes de streaming sont fournies par JustWatch via TMDB. Cet usage est régi par les <a href="https://www.themoviedb.org/privacy-policy">règles de confidentialité de TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+
+<h2>Sauvegarde Google Drive (facultative)</h2>
+<p>Si tu appuies sur « Sauvegarder ma liste », l'application te demande de te connecter à ton compte Google et d'autoriser un seul accès : <code>https://www.googleapis.com/auth/drive.appdata</code>. Cet accès permet uniquement de lire et d'écrire les fichiers de l'espace privé de l'application dans ton Drive. Concrètement :</p>
+<ul>
+  <li>un seul fichier, <code>tvchaud.json</code>, contenant ta liste, est créé dans cet espace ;</li>
+  <li>cet espace est invisible dans l'interface Drive et inaccessible aux autres applications ;</li>
+  <li>l'application ne voit ni tes autres fichiers, ni ton nom, ni ton adresse e-mail ;</li>
+  <li>la connexion et l'échange de données se font directement entre ton appareil et Google : le développeur n'y a aucun accès et ne reçoit rien ;</li>
+  <li>le fichier ne sert qu'à sauvegarder et restaurer ta liste, sur cet appareil ou un autre.</li>
+</ul>
+<p>L'utilisation et le transfert vers toute autre application des informations reçues des API Google respectent la <a href="https://developers.google.com/terms/api-services-user-data-policy">politique relative aux données utilisateur des services d'API Google</a>, y compris les exigences d'utilisation limitée (« Limited Use »).</p>
+<p>Pour arrêter la sauvegarde et supprimer la copie : retire l'accès à tvChaud sur <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>, puis supprime les données masquées de l'application dans les paramètres de Google Drive (« Gérer les applications »).</p>
+
+<h2>Copie manuelle et assistants IA</h2>
+<p>« Envoyer une copie » crée un fichier de ta liste que tu partages toi-même (messagerie, Drive, e-mail…) avec l'application de ton choix. De même, si tu copies ta liste dans un assistant IA, elle est traitée par ce service selon ses propres règles : c'est ton choix et il n'est jamais fait automatiquement.</p>
+
+<h2>Hébergement</h2>
+<p>Les fichiers de l'application sont servis par GitHub Pages. Comme tout hébergeur, GitHub peut enregistrer des données techniques de connexion (par exemple l'adresse IP) selon <a href="https://docs.github.com/fr/site-policy/privacy-policies/github-general-privacy-statement">ses propres règles</a>. L'application ne dépose aucun cookie de suivi.</p>
+
+<h2>Partage et conservation</h2>
+<p>Le développeur ne collecte, ne vend et ne partage aucune donnée personnelle. Les seuls tiers qui reçoivent des données sont ceux décrits ci-dessus (TMDB, Google si tu actives la sauvegarde, GitHub pour l'hébergement). Tes données restent chez toi tant que tu ne les supprimes pas.</p>
+
+<h2>Tes droits</h2>
+<p>Comme le développeur ne détient aucune de tes données, tu les contrôles directement : consulter, modifier et supprimer depuis l'application, ou effacer les données du site. Pour toute question, ouvre un ticket sur <a href="https://github.com/neissa/tvChaud/issues">github.com/neissa/tvChaud/issues</a>.</p>
+
+<h2>Modifications</h2>
+<p>Cette page peut évoluer si l'application change. La date de mise à jour est indiquée en haut.</p>
+
+<p class="mut"><a href="conditions.html">Conditions d'utilisation</a></p>
+</main>
+</body>
+</html>

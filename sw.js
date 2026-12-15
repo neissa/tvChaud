@@ -1,6 +1,6 @@
 // Hors ligne : app shell réseau-d'abord (les mises à jour arrivent), cache en secours ; affiches TMDB en cache.
-const V = 'tvc-2';
-const SHELL = ['./', 'index.html', 'app.js', 'db.js', 'tmdb.js', 'sync.js', 'filter.js', 'util.js', 'llms.txt', 'manifest.webmanifest', 'icon.svg', 'tmdb-logo.svg'];
+const V = 'tvc-3';
+const SHELL = ['./', 'index.html', 'app.js', 'db.js', 'tmdb.js', 'sync.js', 'filter.js', 'util.js', 'llms.txt', 'confidentialite.html', 'conditions.html', 'manifest.webmanifest', 'icon.svg', 'tmdb-logo.svg'];
 
 addEventListener('install', e => e.waitUntil(
   caches.open(V).then(c => c.addAll(SHELL)).then(() => skipWaiting())));
