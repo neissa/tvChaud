@@ -79,7 +79,7 @@ function openItem(i) {
   const field = (id, label, arr) => `<label>${label}<input id="${id}" value="${esc((arr || []).join(', '))}"></label>`;
   // l'affiche est stockée en petit (w185) ; la fiche la demande en grand, et retombe sur la petite si hors ligne
   const grande = i.affiche ? `<img class="aff" src="${esc(i.affiche.replace('/w185/', '/w500/'))}" onerror="this.onerror=null;this.src='${esc(i.affiche)}'" alt="Affiche de ${esc(i.titre)}">` : '';
-  d.innerHTML = `${grande}<h2>${esc(i.titre)} <span class="mut">${esc(i.annee || '')}</span></h2>
+  d.innerHTML = `<button type="button" id="d-x" class="xx" aria-label="Fermer">✕</button>${grande}<h2>${esc(i.titre)} <span class="mut">${esc(i.annee || '')}</span></h2>
   <p>${esc(i.synopsis || '')}</p>
   ${field('d-genres', 'Genres (virgules)', i.genres)}${field('d-real', 'Réalisateurs', i.realisateurs)}${field('d-act', 'Acteurs', i.acteurs)}
   <label>Statut<select id="d-st">${Object.entries(ST).map(([v, t]) => `<option value="${v}" ${i.statut === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -117,7 +117,7 @@ function openItem(i) {
       const ks = [...d.querySelectorAll(`[data-e^="${b.dataset.all}x"]`)].map(x => x.dataset.e);
       const on = !ks.every(k => vus.has(k));
       ks.forEach(k => mark(k, on));
-    } else if (b.id === 'd-close') d.close();
+    } else if (b.id === 'd-close' || b.id === 'd-x') d.close();
     else if (b.id === 'd-del') { d.close(); supprimer(i); }
     else if (b.id === 'd-ref') {
       try {
