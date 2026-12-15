@@ -2,6 +2,7 @@ import * as db from './db.js';
 import * as tm from './tmdb.js';
 import { filtrer } from './filter.js';
 import { sync, envoyerCopie, connecte, reglagesModifies } from './sync.js';
+import { TRIS, trier, proposer, stats, nouveauxFournisseurs } from './intel.js';
 import { appareil, completer, incomplet, SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -37,12 +38,16 @@ const filters = () => ({
 });
 const isMine = p => tm.cfg().services.some(s => p.toLowerCase().includes(s));
 
+// Une plateforme que j'ai est apparue pour un titre pas encore vu (visible 30 jours).
+const nouveau = i => i.statut !== 'vu' && i.dispoNouveau && Date.now() - i.dispoNouveau.le < 30 * 864e5;
+
 function card(i) {
   const seen = (i.vus || []).length, tot = Object.values(i.eps || {}).reduce((a, b) => a + b, 0);
   return `<div class="card" data-id="${esc(i.id)}">${i.affiche ? `<img src="${esc(i.affiche)}" alt="" loading="lazy">` : '<div class="ph"></div>'}
   <div style="flex:1"><h3>${esc(i.titre)}</h3>
   <div class="mut">${esc(i.annee || '')} · ${i.type === 'tv' ? 'Série' : 'Film'} · ${ST[i.statut]}${tot ? ` · ${seen}/${tot} ép.` : ''}</div>
   <div class="mut">${[i.note ? `${EMOJI[i.note]} ${NOTES[i.note]}` : '', i.noteTmdb ? `TMDB ${i.noteTmdb.toFixed(1)}/10` : '', i.vuFois ? `vu ${i.vuFois}× (dernier : ${esc(i.vuLe || '?')})` : ''].filter(Boolean).join(' · ')}</div>
+  ${nouveau(i) ? `<div><span class="chip ok">🆕 Maintenant sur ${esc(i.dispoNouveau.noms.join(', '))}</span></div>` : ''}
   <div>${(i.providers || []).map(p => `<span class="chip ${isMine(p) ? 'ok' : ''}">${esc(p)}</span>`).join('')}</div>
   <div>${(i.scenario || []).map(s => `<span class="chip">${esc(s)}</span>`).join('')}</div></div>
   <button class="x" title="Supprimer" aria-label="Supprimer ${esc(i.titre)}">✕</button></div>`;
@@ -66,11 +71,12 @@ const filtreChange = () => { limite = 0; render(); };
 const suite = new IntersectionObserver(([e]) => { if (e.isIntersecting && limite < total) { limite += parPage(); render(); } }, { rootMargin: '600px' });
 
 function render() {
-  const list = filtrer(items, filters(), tm.cfg().services).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const list = trier(filtrer(items, filters(), tm.cfg().services), $('#tri').value);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('pri', b.dataset.s === statut));
   // rappel d'accueil : une fois quelques titres ajoutés, tant qu'aucune sauvegarde n'a été faite
   $('#hint').classList.toggle('hide', !(tm.cfg().gid && !localStorage.lastSync && !localStorage.hintOff && items.length >= 3));
   const q = $('#q').value.trim();
+  localStorage.tri = $('#tri').value;
   total = list.length; limite = Math.max(limite, parPage());
   $('#list').innerHTML = list.slice(0, limite).map(card).join('') + (total > limite ? '<div id="more" style="height:1px"></div>' : '') || (q
     ? `<p class="mut">Rien pour « ${esc(q)} ». <button id="to-tmdb">Chercher sur TMDB</button></p>`
@@ -163,12 +169,12 @@ async function addTmdb(type, id, st = 'avoir') {
 }
 
 const switchTo = v => {
-  for (const s of ['list', 'search', 'set']) $('#v-' + s).classList.toggle('hide', s !== v);
+  for (const s of ['list', 'search', 'stats', 'set']) $('#v-' + s).classList.toggle('hide', s !== v);
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
 };
 
 // --- événements ---
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => { switchTo(b.dataset.v); if (b.dataset.v === 'set') openSettings(); });
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { switchTo(b.dataset.v); if (b.dataset.v === 'set') openSettings(); if (b.dataset.v === 'stats') renderStats(); });
 document.querySelectorAll('#v-list input,#v-list select').forEach(el => el.oninput = filtreChange);
 $('#tabs').onclick = e => { if (e.target.dataset.s !== undefined) { statut = e.target.dataset.s; filtreChange(); } };
 $('#list').onclick = e => {
@@ -229,7 +235,7 @@ $('#set-svc').onchange = () => {
   modifie(); render();
 };
 async function openSettings() {
-  renderSvc();
+  renderSvc(); renderRevue();
   if (!tm.cfg().key || !navigator.onLine) return;
   try { localStorage.provList = JSON.stringify(await tm.providerList()); renderSvc(); } catch { /* liste de secours */ }
 }
@@ -257,7 +263,7 @@ lastSync();
 let dirty = false, syncing = false, timer;
 async function sauver() {
   syncing = true; msg('Synchronisation en cours…');
-  try { await sync(tm.cfg().gid); dirty = false; await load(); showKey(); renderSvc(); $('#set-country').value = localStorage.country || ''; lastSync(); msg('✓ Ta liste est synchronisée.'); }
+  try { await sync(tm.cfg().gid); dirty = false; await load(); showKey(); renderSvc(); $('#set-country').value = localStorage.country || ''; lastSync(); renderRevue(); const n = conflitsListe().length; msg('✓ Ta liste est synchronisée.' + (n ? ` ${n} fiche(s) à vérifier ci-dessous.` : '')); }
   catch (e) { msg(err(e)); }
   finally { syncing = false; $('#dot').classList.toggle('hide', !dirty); render(); }
 }
@@ -380,4 +386,105 @@ $('#enrich').onclick = async () => {
 };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-load().then(enrichirTout);
+// --- tri ---
+$('#tri').innerHTML = Object.entries(TRIS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
+$('#tri').value = TRIS[localStorage.tri] ? localStorage.tri : 'recent';
+
+// --- Que regarder ce soir ? : 3 idées tirées de mes goûts, de ce qui est disponible chez moi et de ce que j'ai commencé ---
+function ouvrirSoir() {
+  const d = $('#dlg'); let deja = [];
+  d.innerHTML = `<button type="button" id="d-x" class="xx" aria-label="Fermer">✕</button><h2>🎲 Ce soir ?</h2>
+  <select id="o-type" aria-label="Type"><option value="">Films et séries</option><option value="movie">Un film</option><option value="tv">Une série</option></select>
+  <label><input type="checkbox" id="o-mine" checked> Seulement ce que je peux regarder (abonnements, DVD, NAS)</label>
+  <div id="o-res"></div>
+  <div class="row" style="margin-top:14px"><button class="pri" id="o-more">Autres idées</button><button id="d-close">Fermer</button></div>`;
+  const choix = exclure => proposer(items, { services: tm.cfg().services, type: $('#o-type').value, seulementMesServices: $('#o-mine').checked, exclure });
+  const go = suite => {
+    if (!suite) deja = [];
+    let r = choix(deja);
+    if (!r.length && deja.length) { deja = []; r = choix(deja); } // tout a été proposé : on repart du début
+    deja.push(...r.map(x => x.item.id));
+    $('#o-res').innerHTML = r.length
+      ? (r[0].relache ? '<p class="mut">Rien de disponible chez toi : voici d\'autres titres de ta liste.</p>' : '') + r.map(x => `<div class="card" data-id="${esc(x.item.id)}">${x.item.affiche ? `<img src="${esc(x.item.affiche)}" alt="">` : '<div class="ph"></div>'}
+        <div style="flex:1"><h3>${esc(x.item.titre)}</h3><div class="mut">${esc(x.item.annee || '')} · ${x.item.type === 'tv' ? 'Série' : 'Film'}</div>${x.raisons.map(t => `<div class="mut">• ${esc(t)}</div>`).join('')}</div></div>`).join('')
+      : '<p class="mut">Rien à proposer : ajoute des titres « À voir » dans ta liste.</p>';
+  };
+  $('#o-type').onchange = $('#o-mine').onchange = () => go(false);
+  d.onclick = e => {
+    if (e.target.closest('#d-x,#d-close')) return d.close();
+    if (e.target.id === 'o-more') return go(true);
+    const c = e.target.closest('.card'), it = c && items.find(i => i.id === c.dataset.id);
+    if (it) { d.close(); openItem(it); }
+  };
+  go(false);
+  d.showModal(); d.scrollTop = 0;
+}
+$('#soir').onclick = ouvrirSoir;
+
+// --- Statistiques ---
+function renderStats() {
+  const s = stats(items), max = rows => Math.max(1, ...rows.map(r => r[1]));
+  const barres = rows => rows.length ? rows.map(([nom, n]) => `<div class="ligne"><span>${esc(nom)}</span><div><div class="bar" style="width:${n ? Math.max(3, Math.round(100 * n / max(rows))) : 0}%"></div></div><span>${n}</span></div>`).join('') : '<p class="mut">Pas encore de données.</p>';
+  $('#stats').innerHTML = `<h2 class="t">Ma liste (${s.total})</h2>` + barres([['À voir', s.parStatut.avoir], ['En cours', s.parStatut.encours], ['Vus', s.parStatut.vu]])
+    + '<h2 class="t">Mes notes</h2>' + (s.noteMoyenne ? `<p class="mut">Moyenne : ${EMOJI[Math.round(s.noteMoyenne)]} ${s.noteMoyenne.toFixed(1)} sur 4</p>` : '')
+    + barres([1, 2, 3, 4].map(n => [`${EMOJI[n]} ${NOTES[n]}`, s.parNote[n - 1]]))
+    + '<h2 class="t">Vus par année</h2>' + barres(s.parAnnee)
+    + '<h2 class="t">Genres les plus vus</h2>' + barres(s.topGenres)
+    + '<h2 class="t">Réalisateurs que j\'aime</h2>' + barres(s.topRealisateurs)
+    + `<p class="mut" style="margin-top:16px">${s.revisions} revisionnage(s) · ${s.episodesVus} épisode(s) vu(s)</p>`;
+}
+
+// --- Affichage : thème et taille du texte (appliqués aussi au démarrage par un petit script dans index.html) ---
+$('#set-theme').value = localStorage.theme || 'auto';
+$('#set-taille').value = localStorage.taille || '';
+function affichage() {
+  const r = document.documentElement;
+  localStorage.theme = $('#set-theme').value; localStorage.taille = $('#set-taille').value;
+  r.dataset.theme = localStorage.theme;
+  r.style.setProperty('--z', { g: 1.15, t: 1.3 }[localStorage.taille] || 1);
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(r).getPropertyValue('--bg').trim();
+}
+$('#set-theme').onchange = $('#set-taille').onchange = affichage;
+affichage();
+
+// --- À vérifier (modifications croisées entre appareils) et Supprimés récemment ---
+const conflitsListe = () => JSON.parse(localStorage.conflits || '[]');
+const LIB = { statut: 'le statut', note: 'ma note', avis: 'mon avis' };
+const valTxt = (champ, v) => v == null || v === '' ? '(vide)' : champ === 'statut' ? ST[v] || v : champ === 'note' ? `${EMOJI[v]} ${NOTES[v]}` : `« ${String(v).slice(0, 40)} »`;
+async function renderRevue() {
+  const cs = conflitsListe();
+  $('#conflits').classList.toggle('hide', !cs.length);
+  $('#conflits-liste').innerHTML = cs.map((c, k) => `<div class="row" style="align-items:center"><span style="flex:3">${esc(c.titre)} : ${LIB[c.champ]} — gardé ${esc(valTxt(c.champ, c.garde))}, autre appareil ${esc(valTxt(c.champ, c.perdu))}</span><button data-c="${k}">Rétablir l'autre</button><button data-ok="${k}">OK</button></div>`).join('');
+  const sup = (await db.allRaw()).filter(i => i.deleted && i.titre && Date.now() - (i.supprimeLe || 0) < 30 * 864e5).sort((a, b) => b.supprimeLe - a.supprimeLe);
+  $('#corbeille').classList.toggle('hide', !sup.length);
+  $('#corbeille-n').textContent = sup.length;
+  $('#corbeille-liste').innerHTML = sup.map(i => `<div class="row" style="align-items:center"><span style="flex:3">${esc(i.titre)} <span class="mut">${esc(i.annee || '')}</span></span><button data-r="${esc(i.id)}">Rétablir</button></div>`).join('');
+}
+$('#conflits-liste').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const cs = conflitsListe(), k = +(b.dataset.c ?? b.dataset.ok), c = cs[k];
+  if (b.dataset.c !== undefined) { const it = items.find(i => i.id === c.id); if (it) await db.put({ ...it, [c.champ]: c.perdu }); }
+  cs.splice(k, 1); localStorage.conflits = JSON.stringify(cs);
+  await load(); renderRevue();
+};
+$('#corbeille-liste').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const { deleted, supprimeLe, ...it } = (await db.allRaw()).find(i => i.id === b.dataset.r);
+  await db.put(it); await load(); renderRevue();
+};
+
+// --- Nouvelles plateformes : une fois par semaine et par titre « à voir » (8 au plus par lancement) ---
+async function verifierPlateformes() {
+  if (!tm.cfg().key || !navigator.onLine) return;
+  const services = tm.cfg().services, maj = [];
+  const a = items.filter(i => i.statut === 'avoir' && i.tmdbId && i.providersMaj && Date.now() - i.providersMaj > 7 * 864e5).slice(0, 8);
+  for (const i of a) {
+    try {
+      const x = await tm.details(i.type, i.tmdbId), noms = nouveauxFournisseurs(i.providers, x.providers, services);
+      maj.push({ ...i, providers: [...x.providers, ...(i.providers || []).filter(estLocale)], providersMaj: x.providersMaj, updatedAt: Date.now(), ...(noms.length && { dispoNouveau: { noms, le: Date.now() } }) });
+    } catch { break; } // clé refusée, quota ou réseau : on réessaiera au prochain lancement
+  }
+  if (maj.length) { await db.putMany(maj); await load(); }
+}
+
+load().then(enrichirTout).then(verifierPlateformes);

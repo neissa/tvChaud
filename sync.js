@@ -60,7 +60,9 @@ export async function sync(clientId = CLIENT_ID) {
   // ancien format : simple tableau de fiches ; nouveau : { fiches, reglages }
   const remote = Array.isArray(brut) ? brut : brut?.fiches;
   if (!Array.isArray(remote)) throw new Error('La copie trouvée sur Drive est illisible.');
-  const merged = merge(await allRaw(), remote);
+  const conflits = [];
+  const merged = merge(await allRaw(), remote, Date.parse(localStorage.lastSync) || 0, conflits);
+  if (conflits.length) localStorage.conflits = JSON.stringify([...conflits, ...JSON.parse(localStorage.conflits || '[]')].slice(0, 30));
   await putMany(merged);
   const data = JSON.stringify({ fiches: merged, reglages: fusionnerReglages(brut.reglages) });
   if (id) {

@@ -4,6 +4,7 @@
 <script type="module">
 import { merge } from './db.js';
 import { filtrer } from './filter.js';
+import { trier, proposer, stats, fusionner, nouveauxFournisseurs, gouts } from './intel.js';
 import { appareil, completer, incomplet, jetonValide, estLocale, migrerItem, marquerVu, masquer, normaliser, chercher, exportLLM, suggestions } from './util.js';
 const eq = (a, b, n) => { const ok = JSON.stringify(a) === JSON.stringify(b); out.textContent += (ok ? 'OK   ' : 'FAIL ') + n + '\n'; if (!ok) document.title = 'FAIL'; };
 
@@ -12,6 +13,57 @@ eq(merge([{ id: 'a', t: 1, updatedAt: 1 }], [{ id: 'a', t: 2, updatedAt: 2 }]), 
 eq(merge([{ id: 'a', t: 1, updatedAt: 5 }], [{ id: 'a', t: 2, updatedAt: 2 }]), [{ id: 'a', t: 1, updatedAt: 5 }], 'merge local plus récent');
 eq(merge([{ id: 'a', updatedAt: 1 }], [{ id: 'b', updatedAt: 1 }]).length, 2, 'merge union');
 eq(merge([{ id: 'a', updatedAt: 1 }], [{ id: 'a', deleted: true, updatedAt: 3 }])[0].deleted, true, 'merge tombstone');
+
+// --- intel.js ---
+const iT = [
+  { id: 'a', titre: 'Écran', annee: 2000, note: 2, noteTmdb: 6, updatedAt: 1, vuLe: '2024-01-01' },
+  { id: 'b', titre: 'Arbre', annee: 2020, note: 4, noteTmdb: 5, updatedAt: 3, vuLe: '2025-05-05' },
+  { id: 'c', titre: 'Zèbre', annee: 2010, note: 4, noteTmdb: 8, updatedAt: 2 },
+];
+eq(trier(iT, 'titre').map(i => i.id), ['b', 'a', 'c'], 'tri titre (accents)');
+eq(trier(iT, 'note').map(i => i.id), ['c', 'b', 'a'], 'tri note puis TMDB');
+eq(trier(iT, 'annee').map(i => i.id), ['b', 'c', 'a'], 'tri année');
+eq(trier(iT, 'vu').map(i => i.id), ['b', 'a', 'c'], 'tri vu récemment');
+eq(trier(iT, 'recent').map(i => i.id), ['b', 'c', 'a'], 'tri récent');
+
+// proposer : goûts, disponibilité, en cours
+const iH = [
+  { id: 'v1', titre: 'Interstellar', type: 'movie', statut: 'vu', note: 4, genres: ['SF'], realisateurs: ['Nolan'] },
+  { id: 'v2', titre: 'Navet', type: 'movie', statut: 'vu', note: 1, genres: ['Comédie'], realisateurs: ['Bof'] },
+  { id: 't1', titre: 'Tenet', type: 'movie', statut: 'avoir', genres: ['SF'], realisateurs: ['Nolan'], providers: ['Netflix'] },
+  { id: 't2', titre: 'Rigolo', type: 'movie', statut: 'avoir', genres: ['Comédie'], realisateurs: ['Bof'], providers: ['Netflix'] },
+  { id: 't3', titre: 'Ailleurs', type: 'movie', statut: 'avoir', genres: ['SF'], providers: ['Disney Plus'] },
+  { id: 't4', titre: 'Série', type: 'tv', statut: 'encours', providers: [] },
+];
+const iP = proposer(iH, { services: ['netflix'], hasard: () => 0 });
+eq(iP.map(p => p.item.id), ['t1', 't4', 't2'], 'proposer : proche de mes goûts > en cours > le reste, sans ce qui n\'est pas chez moi');
+eq(iP[0].raisons, ['Disponible sur Netflix', 'Même réalisateur que « Interstellar » que tu as aimé (Nolan)'], 'proposer : raisons');
+eq(proposer(iH, { services: ['netflix'], hasard: () => 0, type: 'tv' }).map(p => p.item.id), ['t4'], 'proposer : filtre de type');
+eq(proposer(iH, { services: ['netflix'], hasard: () => 0, seulementMesServices: false }).some(p => p.item.id === 't3'), true, 'proposer : sans contrainte de plateforme');
+eq(proposer(iH, { services: ['hbo'], hasard: () => 0, type: 'movie' }).map(p => p.relache), [true, true, true], 'proposer : élargit si rien chez moi');
+eq(proposer(iH, { services: ['netflix'], hasard: () => 0, exclure: ['t4', 't1'] }).map(p => p.item.id), ['t2'], 'proposer : exclure');
+eq(proposer([], {}), [], 'proposer : liste vide');
+eq([...gouts(iH)].some(([k, v]) => k === 'realisateurs:Bof' && v < 0), true, 'goûts : une note 1 est négative');
+
+// stats
+const iS = stats([...iH, { id: 'x', deleted: true, statut: 'vu' }, { id: 'v3', titre: 'Revu', statut: 'vu', note: 3, vuLe: '2025-02-02', vuFois: 3, genres: ['SF'], realisateurs: ['Nolan'], vus: ['1x1'] }]);
+eq([iS.total, iS.parStatut, iS.parNote, iS.parAnnee, iS.revisions, iS.episodesVus], [7, { avoir: 3, encours: 1, vu: 3 }, [1, 0, 1, 1], [['2025', 1]], 2, 1], 'stats : comptes');
+eq([iS.noteMoyenne, iS.topGenres[0], iS.topRealisateurs[0]], [(4 + 1 + 3) / 3, ['SF', 2], ['Nolan', 2]], 'stats : moyenne, top genre, top réalisateur');
+eq(stats([]).noteMoyenne, null, 'stats : vide');
+
+// fusionner / merge fin
+const cf = [];
+const iF = fusionner({ id: 'z', titre: 'Z', statut: 'vu', note: 3, vus: ['1x1'], vuFois: 1, vuLe: '2025-01-01', updatedAt: 10 }, { id: 'z', titre: 'Z', statut: 'encours', note: 2, vus: ['1x2'], vuFois: 2, vuLe: '2024-01-01', updatedAt: 20 }, 5, cf);
+eq([iF.statut, iF.note, iF.vus, iF.vuFois, iF.vuLe], ['encours', 2, ['1x1', '1x2'], 2, '2025-01-01'], 'fusion : le plus récent gagne, épisodes réunis, vuFois max, dernière date');
+eq(cf.map(c => [c.champ, c.garde, c.perdu]), [['statut', 'encours', 'vu'], ['note', 2, 3]], 'fusion : conflit signalé (modifié des deux côtés)');
+const cf2 = [];
+fusionner({ id: 'z', statut: 'vu', updatedAt: 10 }, { id: 'z', statut: 'encours', updatedAt: 20 }, 15, cf2);
+eq(cf2, [], 'fusion : pas de conflit si l\'ancienne version était déjà synchronisée');
+eq(fusionner({ id: 'z', updatedAt: 30 }, { id: 'z', deleted: true, updatedAt: 20 }).deleted, undefined, 'fusion : modification plus récente que la suppression');
+eq(merge([{ id: 'a', vus: ['1x1'], updatedAt: 1 }], [{ id: 'a', vus: ['1x2'], updatedAt: 2 }])[0].vus, ['1x1', '1x2'], 'merge : épisodes réunis');
+
+// nouveaux fournisseurs
+eq(nouveauxFournisseurs(['Netflix'], ['netflix', 'Disney Plus', 'Arte'], ['disney', 'netflix']), ['Disney Plus'], 'nouvelle plateforme chez moi seulement');
 
 // filtrer
 const L = [
