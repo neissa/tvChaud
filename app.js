@@ -238,15 +238,15 @@ $('#set-save').onclick = () => {
   if (v && v !== masquer(localStorage.tmdbKey || '')) localStorage.tmdbKey = v;
   showKey(); msg('Enregistré'); render();
 };
-const lastSync = () => $('#last').textContent = localStorage.lastSync ? 'Dernière sauvegarde : ' + new Date(localStorage.lastSync).toLocaleString() : 'Pas encore sauvegardé.';
+const lastSync = () => $('#last').textContent = localStorage.lastSync ? 'Dernière synchronisation : ' + new Date(localStorage.lastSync).toLocaleString() : 'Pas encore synchronisé.';
 lastSync();
 
 // Sauvegarde : un appui la première fois ; ensuite automatique 3 s après chaque modification tant que la connexion
 // Google est valide (~1 h), sinon un point rouge sur « Réglages » signale qu'un appui suffit.
 let dirty = false, syncing = false, timer;
 async function sauver() {
-  syncing = true; msg('Sauvegarde en cours…');
-  try { await sync(tm.cfg().gid); dirty = false; await load(); lastSync(); msg('✓ Ta liste est sauvegardée.'); }
+  syncing = true; msg('Synchronisation en cours…');
+  try { await sync(tm.cfg().gid); dirty = false; await load(); lastSync(); msg('✓ Ta liste est synchronisée.'); }
   catch (e) { msg(err(e)); }
   finally { syncing = false; $('#dot').classList.toggle('hide', !dirty); render(); }
 }

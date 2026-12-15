@@ -33,13 +33,13 @@ const auth = clientId => new Promise((ok, ko) =>
 
 const api = async (url, opt = {}) => {
   const r = await fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + token, ...opt.headers } });
-  if (r.status === 401) { expire = 0; throw new Error('Connexion Google expirée : appuie à nouveau sur Sauvegarder.'); }
-  if (!r.ok) throw new Error('Sauvegarde impossible pour le moment (erreur ' + r.status + ').');
+  if (r.status === 401) { expire = 0; throw new Error('Connexion Google expirée : appuie à nouveau sur Synchroniser ma liste.'); }
+  if (!r.ok) throw new Error('Synchronisation impossible pour le moment (erreur ' + r.status + ').');
   return r;
 };
 
 export async function sync(clientId = CLIENT_ID) {
-  if (!clientId) throw new Error('Sauvegarde Google non configurée.');
+  if (!clientId) throw new Error('Synchronisation Google non configurée.');
   if (!connecte()) { await gis(); await auth(clientId); }
   const q = encodeURIComponent("name='tvchaud.json'");
   const { files } = await (await api(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id)`)).json();
