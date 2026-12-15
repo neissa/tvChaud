@@ -9,6 +9,18 @@ export const CLIENT_ID = '842733523974-kp3g3ni9ueo309hqronmnq3g0ed2ti4k.apps.goo
 let token = null, expire = 0;
 export const connecte = () => jetonValide(expire);
 
+// Réglages sauvegardés avec la liste (pas l'ID client Google : il est propre à l'appareil). Le plus récent gagne.
+const CLES = ['tmdbKey', 'country', 'services'];
+export const reglagesModifies = () => { localStorage.reglagesMaj = Date.now(); };
+const lireReglages = () => ({ maj: +localStorage.reglagesMaj || 0, valeurs: Object.fromEntries(CLES.filter(k => localStorage[k] != null).map(k => [k, localStorage[k]])) });
+function fusionnerReglages(distant) {
+  const local = lireReglages();
+  if (!distant?.valeurs || !(distant.maj > local.maj)) return local;
+  for (const k of CLES) if (typeof distant.valeurs[k] === 'string') localStorage[k] = distant.valeurs[k];
+  localStorage.reglagesMaj = distant.maj;
+  return lireReglages();
+}
+
 const gis = () => new Promise((ok, ko) => {
   if (window.google?.accounts) return ok();
   const s = document.createElement('script');
@@ -44,11 +56,13 @@ export async function sync(clientId = CLIENT_ID) {
   const q = encodeURIComponent("name='tvchaud.json'");
   const { files } = await (await api(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id)`)).json();
   const id = files[0]?.id;
-  const remote = id ? await (await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json() : [];
+  const brut = id ? await (await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json() : [];
+  // ancien format : simple tableau de fiches ; nouveau : { fiches, reglages }
+  const remote = Array.isArray(brut) ? brut : brut?.fiches;
   if (!Array.isArray(remote)) throw new Error('La copie trouvée sur Drive est illisible.');
   const merged = merge(await allRaw(), remote);
   await putMany(merged);
-  const data = JSON.stringify(merged);
+  const data = JSON.stringify({ fiches: merged, reglages: fusionnerReglages(brut.reglages) });
   if (id) {
     await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`,
       { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: data });

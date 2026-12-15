@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import * as tm from './tmdb.js';
 import { filtrer } from './filter.js';
-import { sync, envoyerCopie, connecte } from './sync.js';
+import { sync, envoyerCopie, connecte, reglagesModifies } from './sync.js';
 import { appareil, completer, incomplet, SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -216,7 +216,7 @@ function renderSvc() {
 }
 $('#set-svc').onchange = () => {
   localStorage.services = [...document.querySelectorAll('#set-svc input:checked')].map(x => x.value).join(',');
-  render();
+  modifie(); render();
 };
 async function openSettings() {
   renderSvc();
@@ -236,7 +236,7 @@ $('#set-save').onclick = () => {
   for (const [id, k] of Object.entries(KEYS)) localStorage[k] = $('#' + id).value.trim();
   const v = keyIn.value.trim();
   if (v && v !== masquer(localStorage.tmdbKey || '')) localStorage.tmdbKey = v;
-  showKey(); msg('Enregistré'); render();
+  modifie(); showKey(); msg('Enregistré'); render();
 };
 const lastSync = () => $('#last').textContent = localStorage.lastSync ? 'Dernière synchronisation : ' + new Date(localStorage.lastSync).toLocaleString() : 'Pas encore synchronisé.';
 lastSync();
@@ -246,16 +246,18 @@ lastSync();
 let dirty = false, syncing = false, timer;
 async function sauver() {
   syncing = true; msg('Synchronisation en cours…');
-  try { await sync(tm.cfg().gid); dirty = false; await load(); lastSync(); msg('✓ Ta liste est synchronisée.'); }
+  try { await sync(tm.cfg().gid); dirty = false; await load(); showKey(); renderSvc(); $('#set-country').value = localStorage.country || ''; lastSync(); msg('✓ Ta liste est synchronisée.'); }
   catch (e) { msg(err(e)); }
   finally { syncing = false; $('#dot').classList.toggle('hide', !dirty); render(); }
 }
-db.setOnChange(() => {
+function modifie(reglages = true) {
+  if (reglages) reglagesModifies();
   if (syncing || !localStorage.lastSync) return; // pas encore connecté à Google, ou c'est la synchro elle-même
   dirty = true; $('#dot').classList.remove('hide');
   clearTimeout(timer);
   timer = setTimeout(() => { if (connecte()) sauver(); }, 3000);
-});
+}
+db.setOnChange(() => modifie(false));
 $('#sync').onclick = sauver;
 $('#hint-go').onclick = sauver;
 $('#hint-no').onclick = () => { localStorage.hintOff = '1'; render(); };
