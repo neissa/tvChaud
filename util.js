@@ -2,6 +2,9 @@
 export const NOTES = { 1: "J'aime pas", 2: "J'aime", 3: "J'adore", 4: 'The best' };
 export const EMOJI = { 1: '👎', 2: '🙂', 3: '😍', 4: '🏆' };
 const STATUTS = ['avoir', 'encours', 'vu'];
+// Sources hors streaming : cochées par défaut dans « Mes abonnements », jamais écrasées par TMDB.
+export const SOURCES_LOCALES = ['DVD', 'NAS'];
+export const estLocale = p => SOURCES_LOCALES.some(s => s.toLowerCase() === String(p).trim().toLowerCase());
 
 export const aujourdhui = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, heure locale
 
@@ -59,7 +62,7 @@ export function normaliser(m, existants = [], today = aujourdhui()) {
     out.vuFois = m.vuFois;
   }
   if (m.avis !== undefined) out.avis = String(m.avis);
-  for (const k of ['tags', 'genres']) if (m[k] !== undefined) out[k] = arr(m[k], k);
+  for (const k of ['tags', 'genres', 'providers']) if (m[k] !== undefined) out[k] = arr(m[k], k);
   return marquerVu(out, today);
 }
 
@@ -97,6 +100,7 @@ ITEM (titre et type suffisent pour ajouter) :
   note: 1 = j'aime pas, 2 = j'aime, 3 = j'adore, 4 = the best   (MA note, pas celle de TMDB)
   vuLe: "AAAA-MM-JJ" (dernier visionnage), vuFois: nombre de visionnages
   avis: texte, tags: [texte], genres: [texte], tmdbId: nombre (optionnel)
+  providers: où le regarder, ex ["Netflix"], ["DVD"] ou ["NAS"] (DVD et NAS = sources locales de l'utilisateur)
   noteTmdb: note des autres sur 10, lecture seule
 Statut "vu" sans date : vuLe = aujourd'hui et vuFois = 1.
 

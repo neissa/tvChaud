@@ -1,7 +1,9 @@
 // TMDB : recherche + fiche complète (genres, casting, réalisateurs, keywords, plateformes JustWatch).
-export const cfg = () => ({
+import { SOURCES_LOCALES } from './util.js';
+
+export const cfg =() => ({
   key: localStorage.tmdbKey || '', country: localStorage.country || 'FR',
-  services: (localStorage.services || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
+  services: (localStorage.services ?? SOURCES_LOCALES.join(',')).split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
   gid: localStorage.gid || '',
 });
 

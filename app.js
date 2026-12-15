@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as tm from './tmdb.js';
 import { filtrer } from './filter.js';
 import { sync } from './sync.js';
-import { NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
+import { SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -88,6 +88,7 @@ function openItem(i) {
   ${field('d-tags', 'Tags (virgules)', i.tags)}
   <label>Type de scénario</label><div>${scens.map(s => `<label style="display:inline-block;margin-right:8px"><input type="checkbox" class="d-sc" value="${esc(s)}" ${(i.scenario || []).includes(s) ? 'checked' : ''} style="width:auto"> ${esc(s)}</label>`).join('')}</div>
   ${field('d-prov', 'Où regarder (virgules)', i.providers)}
+  <div class="row">${SOURCES_LOCALES.map(s => `<button type="button" data-src="${s}">${(i.providers || []).some(p => p.toLowerCase() === s.toLowerCase()) ? '✓' : '+'} ${s}</button>`).join('')}</div>
   <p class="mut">Streaming availability data provided by JustWatch.</p>
   ${i.tmdbId ? `<button type="button" id="d-ref">Actualiser les plateformes</button> <span class="mut">${maj ? 'maj ' + new Date(maj).toLocaleDateString() : ''}</span>` : ''}
   ${Object.entries(i.eps || {}).map(([n, c]) => `<label>Saison ${n} <button type="button" data-all="${n}">tout</button></label><div class="eps">${Array.from({ length: c }, (_, k) => `<button type="button" data-e="${n}x${k + 1}" class="${vus.has(`${n}x${k + 1}`) ? 'on' : ''}">${k + 1}</button>`).join('')}</div>`).join('')}
@@ -100,6 +101,10 @@ function openItem(i) {
     if (b.dataset.n) { // re-cliquer la note choisie l'efface
       note = note === +b.dataset.n ? null : +b.dataset.n;
       d.querySelectorAll('[data-n]').forEach(x => x.classList.toggle('on', +x.dataset.n === note));
+    } else if (b.dataset.src) { // ajoute ou retire DVD / NAS dans « Où regarder »
+      const cur = csv($('#d-prov').value), s = b.dataset.src, has = cur.some(p => p.toLowerCase() === s.toLowerCase());
+      $('#d-prov').value = (has ? cur.filter(p => p.toLowerCase() !== s.toLowerCase()) : [...cur, s]).join(', ');
+      b.textContent = `${has ? '+' : '✓'} ${s}`;
     } else if (b.id === 'd-revu') {
       $('#d-vule').value = aujourdhui();
       $('#d-fois').value = (+$('#d-fois').value || 0) + 1;
@@ -113,7 +118,7 @@ function openItem(i) {
     else if (b.id === 'd-ref') {
       try {
         const x = await tm.details(i.type, i.tmdbId);
-        $('#d-prov').value = x.providers.join(', ');
+        $('#d-prov').value = [...x.providers, ...csv($('#d-prov').value).filter(estLocale)].join(', '); // DVD/NAS restent
         maj = x.providersMaj; tmdbN = x.noteTmdb; tmdbV = x.votesTmdb;
         $('#d-tmdb').textContent = tmdbTxt();
       } catch (x) { alert(err(x)); }
@@ -199,10 +204,10 @@ $('#manual').onclick = async () => {
 
 // --- réglages / sauvegarde ---
 // Abonnements : cases à cocher. Liste = secours + liste TMDB du pays (mise en cache) + plateformes déjà vues dans tes fiches.
-const SVC_FALLBACK = ['Netflix', 'Amazon Prime Video', 'Disney Plus', 'Canal+', 'Apple TV Plus', 'Max', 'Paramount Plus', 'Crunchyroll', 'Arte'];
+const SVC_FALLBACK = [...SOURCES_LOCALES, 'Netflix', 'Amazon Prime Video', 'Disney Plus', 'Canal+', 'Apple TV Plus', 'Max', 'Paramount Plus', 'Crunchyroll', 'Arte'];
 function renderSvc() {
   const sel = new Set(tm.cfg().services);
-  const stored = (localStorage.services || '').split(',').map(s => s.trim()).filter(Boolean);
+  const stored = (localStorage.services ?? SOURCES_LOCALES.join(',')).split(',').map(s => s.trim()).filter(Boolean);
   const cached = JSON.parse(localStorage.provList || '[]');
   const names = [...new Map([...stored, ...SVC_FALLBACK, ...cached, ...items.flatMap(i => i.providers || [])].map(n => [n.toLowerCase(), n])).values()];
   $('#set-svc').innerHTML = names.map(n => `<label style="display:inline-block;margin:4px 12px 4px 0"><input type="checkbox" value="${esc(n)}" ${sel.has(n.toLowerCase()) ? 'checked' : ''} style="width:auto"> ${esc(n)}</label>`).join('');
