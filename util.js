@@ -9,6 +9,9 @@ export const estLocale = p => SOURCES_LOCALES.some(s => s.toLowerCase() === Stri
 // Le jeton Google reste valable ~1 h ; tant qu'il l'est, on sauvegarde sans rouvrir la fenêtre Google.
 export const jetonValide = (expire, maintenant = Date.now()) => expire > maintenant;
 
+// Type d'appareil pour les consignes d'installation. Un iPad récent se déclare « Macintosh » mais est tactile.
+export const appareil = (ua, pointsTactiles = 0) =>
+  /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && pointsTactiles > 1) ? 'ios' : /Android/.test(ua) ? 'android' : 'autre';
 export const aujourdhui =() => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, heure locale
 
 // Ancienne note /10 → 1-4. `noteV: 2` marque une note déjà dans la nouvelle échelle.

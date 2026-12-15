@@ -4,7 +4,7 @@
 <script type="module">
 import { merge } from './db.js';
 import { filtrer } from './filter.js';
-import { completer, incomplet, jetonValide, estLocale, migrerItem, marquerVu, masquer, normaliser, chercher, exportLLM, suggestions } from './util.js';
+import { appareil, completer, incomplet, jetonValide, estLocale, migrerItem, marquerVu, masquer, normaliser, chercher, exportLLM, suggestions } from './util.js';
 const eq = (a, b, n) => { const ok = JSON.stringify(a) === JSON.stringify(b); out.textContent += (ok ? 'OK   ' : 'FAIL ') + n + '\n'; if (!ok) document.title = 'FAIL'; };
 
 // merge : le plus récent gagne, les suppressions se propagent
@@ -71,6 +71,10 @@ eq(c1.providers, ['NAS', 'Netflix'], 'compléter : garde NAS + plateformes TMDB'
 eq(completer({ id: 'x', type: 'movie', titre: 'T', genres: ['Mes genres'], synopsis: 'le mien' }, X).genres, ['Mes genres'], 'compléter : ne remplace pas un genre saisi');
 eq([incomplet({ titre: 'A' }, 1e12), incomplet({ titre: 'A', affiche: 'x' }, 1e12), incomplet({ titre: 'A', noteTmdb: 7 }, 1e12), incomplet({ titre: 'A', deleted: true }, 1e12)], [true, false, false, false], 'incomplet');
 eq([incomplet({ titre: 'A', tmdbEssai: 1e12 - 864e5 }, 1e12), incomplet({ titre: 'A', tmdbEssai: 1e12 - 8 * 864e5 }, 1e12)], [false, true], 'incomplet : pas de nouvel essai avant 7 jours');
+
+// appareil (consignes d'installation)
+const UA = { ios: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1', mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15', android: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) Chrome/120.0 Mobile Safari/537.36', pc: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0 Safari/537.36' };
+eq([appareil(UA.ios), appareil(UA.mac, 5), appareil(UA.mac, 0), appareil(UA.android), appareil(UA.pc)], ['ios', 'ios', 'autre', 'android', 'autre'], 'appareil : iPhone, iPad « Macintosh », Mac, Android, PC');
 
 // jeton Google
 eq([jetonValide(2000, 1000), jetonValide(1000, 1000), jetonValide(0, 1000)], [true, false, false], 'jeton valide / expiré');

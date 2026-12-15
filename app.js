@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as tm from './tmdb.js';
 import { filtrer } from './filter.js';
 import { sync, envoyerCopie, connecte } from './sync.js';
-import { completer, incomplet, SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
+import { appareil, completer, incomplet, SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -334,6 +334,31 @@ window.tvchaud = {
   importer,
   suggestions: () => suggestions(items),
 };
+
+// --- installation de l'app (PWA) ---
+// Chrome/Edge/Android : événement beforeinstallprompt → bouton. iPhone/iPad (Safari) : aucun bouton possible, on explique le geste.
+let pret = null;
+const dejaInstallee = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const sousIos = appareil(navigator.userAgent, navigator.maxTouchPoints) === 'ios';
+function majInstall() {
+  const installee = dejaInstallee();
+  const reporte = Date.now() - (+localStorage.installOff || 0) < 14 * 864e5;
+  $('#install').classList.toggle('hide', installee || reporte || !(pret || sousIos));
+  $('#install-go').classList.toggle('hide', !pret);
+  $('#install-set').classList.toggle('hide', !pret);
+  $('#install-txt').textContent = pret ? 'Installe tvChaud sur ton téléphone.' : 'Pour installer tvChaud : appuie sur Partager (le carré avec une flèche), puis « Sur l\'écran d\'accueil ».';
+  $('#install-state').textContent = installee ? '✓ tvChaud est installée sur cet appareil.' : pret ? 'Installe tvChaud pour l\'ouvrir comme une vraie application.' : sousIos ? 'Sur iPhone / iPad : appuie sur Partager, puis « Sur l\'écran d\'accueil ».' : 'Si ton navigateur ne propose pas de bouton, suis l\'aide ci-dessous.';
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pret = e; majInstall(); });
+window.addEventListener('appinstalled', () => { pret = null; majInstall(); msg('✓ tvChaud est installée.'); });
+async function installer() {
+  if (!pret) return;
+  const e = pret; pret = null; // prompt() ne marche qu'une fois par événement
+  e.prompt(); await e.userChoice; majInstall();
+}
+$('#install-go').onclick = $('#install-set').onclick = installer;
+$('#install-no').onclick = () => { localStorage.installOff = Date.now(); majInstall(); };
+majInstall();
 
 $('#enrich').onclick = async () => {
   msg('Recherche des infos manquantes…');

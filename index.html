@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#14161c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="tvChaud">
 <meta name="llm-instructions" content="Pour un LLM : lis llms.txt (même dossier) ou, dans la page, appelle window.tvchaud.aide().">
 <link rel="alternate" type="text/plain" href="llms.txt" title="Instructions pour LLM">
 <title>tvChaud</title>
@@ -56,6 +59,7 @@ pre{white-space:pre-wrap;font-size:12px;color:var(--mut)}
         <input id="f-y2" type="number" placeholder="à"></div>
       <label><input id="f-mine" type="checkbox" style="width:auto"> Seulement sur mes abonnements</label>
     </details>
+    <div id="install" class="card hide" style="cursor:default;flex-wrap:wrap;align-items:center">📲 <span id="install-txt"></span> <button class="pri" id="install-go">Installer</button> <button id="install-no">Plus tard</button></div>
     <div id="hint" class="card hide" style="cursor:default;flex-wrap:wrap;align-items:center">💾 Pense à synchroniser ta liste. <button class="pri" id="hint-go">Synchroniser</button> <button id="hint-no">Plus tard</button></div>
     <div id="list"></div>
   </section>
@@ -71,6 +75,17 @@ pre{white-space:pre-wrap;font-size:12px;color:var(--mut)}
     <p class="mut" id="last"></p>
     <div class="row"><button id="exp">Envoyer une copie</button><button id="imp">Restaurer une copie</button></div>
     <p class="mut" id="msg" role="status"></p>
+    <h2 class="t">Installer l'application</h2>
+    <p class="mut" id="install-state"></p>
+    <button class="pri" id="install-set">Installer tvChaud</button>
+    <details class="help"><summary class="mut">Comment l'installer ?</summary>
+      <ul>
+        <li><b>Android (Chrome) :</b> appuie sur le bouton « Installer » ci-dessus, ou sur ⋮ en haut à droite puis « Installer l'application ».</li>
+        <li><b>iPhone / iPad (Safari) :</b> appuie sur le bouton Partager (le carré avec une flèche), puis « Sur l'écran d'accueil ».</li>
+        <li><b>Ordinateur (Chrome, Edge) :</b> clique sur l'icône d'installation à droite de la barre d'adresse.</li>
+      </ul>
+      <p>Une fois installée, tvChaud s'ouvre comme une vraie application, en plein écran, et marche même sans Internet.</p>
+    </details>
     <h2 class="t">Mes abonnements</h2>
     <p class="mut">Coche ce que tu as : l'app te dit où regarder chaque titre.</p>
     <div id="set-svc"></div>
