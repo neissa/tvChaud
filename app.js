@@ -143,7 +143,7 @@ function openItem(i) {
       d.close(); load();
     }
   };
-  d.showModal();
+  d.showModal(); d.scrollTop = 0; // la fiche s'ouvre toujours en haut
 }
 
 // Ajoute depuis TMDB avec le statut choisi ; une série « déjà vue » a tous ses épisodes cochés.
