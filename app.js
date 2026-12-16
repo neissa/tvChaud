@@ -263,7 +263,7 @@ lastSync();
 let dirty = false, syncing = false, timer;
 async function sauver() {
   syncing = true; msg('Synchronisation en cours…');
-  try { await sync(tm.cfg().gid); dirty = false; await load(); showKey(); renderSvc(); $('#set-country').value = localStorage.country || ''; lastSync(); renderRevue(); const n = conflitsListe().length; msg('✓ Ta liste est synchronisée.' + (n ? ` ${n} fiche(s) à vérifier ci-dessous.` : '')); }
+  try { await sync(tm.cfg().gid); dirty = false; await load(); showKey(); renderSvc(); $('#set-country').value = localStorage.country || ''; lastSync(); renderRevue(); enrichirTout(); const n = conflitsListe().length; msg('✓ Ta liste est synchronisée.' + (n ? ` ${n} fiche(s) à vérifier ci-dessous.` : '')); }
   catch (e) { msg(err(e)); }
   finally { syncing = false; $('#dot').classList.toggle('hide', !dirty); render(); }
 }

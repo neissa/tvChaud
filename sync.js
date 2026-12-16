@@ -12,12 +12,16 @@ export const connecte = () => jetonValide(expire);
 // Réglages sauvegardés avec la liste (pas l'ID client Google : il est propre à l'appareil). Le plus récent gagne.
 const CLES = ['tmdbKey', 'country', 'services'];
 export const reglagesModifies = () => { localStorage.reglagesMaj = Date.now(); };
-const lireReglages = () => ({ maj: +localStorage.reglagesMaj || 0, valeurs: Object.fromEntries(CLES.filter(k => localStorage[k] != null).map(k => [k, localStorage[k]])) });
+const lireReglages = () => ({ maj: +localStorage.reglagesMaj || 0, valeurs: Object.fromEntries(CLES.filter(k => localStorage[k]).map(k => [k, localStorage[k]])) });
 function fusionnerReglages(distant) {
-  const local = lireReglages();
-  if (!distant?.valeurs || !(distant.maj > local.maj)) return local;
-  for (const k of CLES) if (typeof distant.valeurs[k] === 'string') localStorage[k] = distant.valeurs[k];
-  localStorage.reglagesMaj = distant.maj;
+  const local = lireReglages(), d = distant?.valeurs || {};
+  if (distant?.valeurs && distant.maj > local.maj) {
+    for (const k of CLES) if (typeof d[k] === 'string') localStorage[k] = d[k];
+    localStorage.reglagesMaj = distant.maj;
+  } else {
+    // Ce qui manque ici est repris du Drive (ex : nouveau téléphone, ou réglages enregistrés avant leur synchro, datés 0).
+    for (const k of CLES) if (!localStorage[k] && typeof d[k] === 'string' && d[k]) localStorage[k] = d[k];
+  }
   return lireReglages();
 }
 
