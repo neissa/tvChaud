@@ -180,7 +180,11 @@ function openItem(i) {
     dessinerFilm();
     $('#d-fois').onchange = dessinerFilm;
     $('#d-versions').onchange = e => { vf[e.target.dataset.vf] = e.target.value; if (e.target.value) localStorage.derniereVersion = e.target.value; };
-  } else $('#d-version').onchange = e => choisirVersion(e.target.value, '');
+  } else {
+    // déjà vue et jamais précisée (null ; '' = « Non précisée » enregistré exprès) : préremplie, gardée si j'enregistre
+    if ((i.statut === 'vu' || vus.size) && i.version == null) $('#d-version').value = versionDer || versionDefaut();
+    $('#d-version').onchange = e => choisirVersion(e.target.value, '');
+  }
   $('#d-st').onchange = e => { if (e.target.value === 'vu') proposerVersion(); };
   const fiche = d.ouverte = {}; // jeton : ignore une réponse arrivée après l'ouverture d'une autre fiche
   if (i.type === 'tv' && i.tmdbId && !i.episodesMaj && tm.cfg().key && navigator.onLine)
@@ -236,7 +240,7 @@ function openItem(i) {
       } catch (x) { alert(err(x)); }
     } else if (b.id === 'd-save') {
       await db.put(daterVisio(i, marquerVu({
-        ...i, ...cocher(i, [...vus], $('#d-st').value), note, noteV: 2, ...(film ? { versions: vf.slice(0, nbVf()), version: vf.slice(0, nbVf()).filter(Boolean).pop() || null } : { version: $('#d-version').value || null }),
+        ...i, ...cocher(i, [...vus], $('#d-st').value), note, noteV: 2, ...(film ? { versions: vf.slice(0, nbVf()), version: vf.slice(0, nbVf()).filter(Boolean).pop() || null } : { version: $('#d-version').value || (vus.size || $('#d-st').value === 'vu' ? '' : null) }),
         foisEp: Object.fromEntries(Object.entries(fois).filter(([k, n]) => n > 1 && vus.has(k))), ...((i.versionEp || Object.keys(versionEp).length) && { versionEp }), ...(versionDer !== undefined && { versionDer }), ...sujetsChoisis(), noteTmdb: tmdbN, votesTmdb: tmdbV,
         vuLe: $('#d-vule').value || null, vuFois: +$('#d-fois').value || 0,
         avis: $('#d-avis').value, tags: csv($('#d-tags').value),
