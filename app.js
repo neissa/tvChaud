@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as tm from './tmdb.js';
 import { filtrer } from './filter.js';
 import { sync, envoyerCopie, connecte, reglagesModifies } from './sync.js';
-import { TRIS, trier, proposer, stats, nouveauxFournisseurs, progression, episodesAVoir, cocher, majEpisodes, duree, nomEp } from './intel.js';
+import { TRIS, trier, proposer, stats, nouveauxFournisseurs, progression, episodesAVoir, cocher, daterVisio, majEpisodes, duree, nomEp } from './intel.js';
 import { appareil, completer, incomplet, SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -171,14 +171,14 @@ function openItem(i) {
         $('#d-tmdb').textContent = tmdbTxt();
       } catch (x) { alert(err(x)); }
     } else if (b.id === 'd-save') {
-      await db.put(marquerVu({
+      await db.put(daterVisio(i, marquerVu({
         ...i, ...cocher(i, [...vus], $('#d-st').value), note, noteV: 2, noteTmdb: tmdbN, votesTmdb: tmdbV,
         vuLe: $('#d-vule').value || null, vuFois: +$('#d-fois').value || 0,
         avis: $('#d-avis').value, tags: csv($('#d-tags').value),
         genres: csv($('#d-genres').value), realisateurs: csv($('#d-real').value), acteurs: csv($('#d-act').value),
         scenario: [...d.querySelectorAll('.d-sc:checked')].map(x => x.value),
         providers: csv($('#d-prov').value), providersMaj: maj,
-      }, aujourdhui()));
+      }, aujourdhui())));
       d.close(); load();
     }
   };
@@ -316,7 +316,7 @@ $('#file').onchange = async e => {
 };
 
 // --- LLM : copier-coller et interface window.tvchaud (voir AIDE dans util.js) ---
-async function upsert(m) { const it = normaliser(m, items); await db.put(it); items = await db.all(); return it; }
+async function upsert(m) { const n = normaliser(m, items), it = daterVisio(items.find(i => i.id === n.id), n); await db.put(it); items = await db.all(); return it; }
 // Complète depuis TMDB les fiches sans données (ex : ajoutées par un LLM avec seulement titre + année). Une seule passe à la fois.
 let enCours = null;
 function enrichirTout() {

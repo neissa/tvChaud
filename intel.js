@@ -88,6 +88,10 @@ export function stats(items) {
 // Le plus récent gagne pour chaque champ, SAUF ce qui ne fait que croître : épisodes vus (union), nombre de visionnages
 // et date de dernier visionnage (le plus grand). Si les deux versions ont été modifiées depuis la dernière synchro et
 // divergent sur statut / note / avis, on le signale dans `conflits` pour que l'utilisateur puisse rétablir l'autre.
+// Date une baisse volontaire du nombre ou de la date de visionnage, pour que la fusion ne remette pas l'ancienne valeur.
+export const daterVisio = (avant, apres, maintenant = Date.now()) =>
+  avant && ((apres.vuFois || 0) < (avant.vuFois || 0) || (apres.vuLe || '') < (avant.vuLe || '')) ? { ...apres, visioCorrige: maintenant } : apres;
+
 export const CHAMPS_CONFLIT = ['statut', 'note', 'avis'];
 export function fusionner(a, b, depuis = 0, conflits) {
   const [vieux, neuf] = (b.updatedAt || 0) > (a.updatedAt || 0) ? [a, b] : [b, a];
@@ -99,8 +103,10 @@ export function fusionner(a, b, depuis = 0, conflits) {
     out.vus = [...new Set([...(vieux.vus || []).filter(k => !retire(neuf, vieux)(k)), ...(neuf.vus || []).filter(k => !retire(vieux, neuf)(k))])];
     if (vieux.decoches || neuf.decoches) out.decoches = Object.fromEntries(Object.entries({ ...vieux.decoches, ...neuf.decoches }).filter(([k]) => !out.vus.includes(k)));
   }
-  if (vieux.vuFois || neuf.vuFois) out.vuFois = Math.max(vieux.vuFois || 0, neuf.vuFois || 0);
-  if (vieux.vuLe || neuf.vuLe) out.vuLe = [vieux.vuLe, neuf.vuLe].filter(Boolean).sort().pop();
+  if (!((neuf.visioCorrige || 0) > (vieux.updatedAt || 0))) { // sauf si je les ai baissés exprès depuis l'autre version
+    if (vieux.vuFois || neuf.vuFois) out.vuFois = Math.max(vieux.vuFois || 0, neuf.vuFois || 0);
+    if (vieux.vuLe || neuf.vuLe) out.vuLe = [vieux.vuLe, neuf.vuLe].filter(Boolean).sort().pop();
+  }
   if (conflits && (vieux.updatedAt || 0) > depuis && (neuf.updatedAt || 0) > depuis)
     for (const champ of CHAMPS_CONFLIT) if ((vieux[champ] ?? null) !== (neuf[champ] ?? null))
       conflits.push({ id: neuf.id, titre: neuf.titre, champ, garde: neuf[champ] ?? null, perdu: vieux[champ] ?? null, le: Date.now() });
