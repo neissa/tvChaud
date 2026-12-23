@@ -112,7 +112,12 @@ eq([majInfos({ sujets: ['Sport'] }, { langue: 'en', sujets: ['Espace'] }, '').su
 // version par épisode
 const vp = temps([{ ...sv, versionEp: { '1x1': 'VF', '1x2': '' } }], '');
 eq([vp.minutes, vp.versions, vp.langues], [250, [['VF', 150], ['VO sous-titrée', 100]], [['en', 100]]], 'version par épisode : exception VF, le reste comme la série');
-eq(fusionner({ id: 'z', versionEp: { '1x1': 'VF', '1x2': 'VO' }, updatedAt: 1 }, { id: 'z', versionEp: { '1x1': '', '1x3': 'VF' }, updatedAt: 2 }).versionEp, { '1x1': '', '1x2': 'VO', '1x3': 'VF' }, 'fusion : versions par épisode réunies');
+const vm = temps([{ ...sv, versionEp: { '1x1': ['VF', 'VO'] } }], '');
+eq([vm.minutes, vm.versions], [250, [['VO sous-titrée', 150], ['VF', 50], ['VO sans sous-titres', 50]]], 'une version par visionnage, le 3e comme la série');
+const fv = (versionEp, foisEp, updatedAt, x) => ({ id: 'z', vus: ['1x1', '1x2', '1x3'], versionEp, foisEp, updatedAt, ...x });
+const f1 = fv({ '1x1': ['VF', 'VO', 'VO'], '1x2': 'VO' }, { '1x1': 3, '1x2': 2 }, 1);
+eq(fusionner(f1, fv({ '1x1': ['VOSTFR'], '1x3': ['VF'] }, {}, 2)).versionEp, { '1x1': ['VOSTFR', 'VO', 'VO'], '1x2': ['VO', 'VO'], '1x3': ['VF'] }, 'fusion : versions par visionnage réunies, ancien format lu');
+eq(fusionner(f1, fv({ '1x1': ['VF'] }, { '1x2': 2 }, 3, { visioCorrige: 3 })).versionEp['1x1'], ['VF'], 'fusion : visionnage retiré exprès, sa version aussi');
 
 eq([versionNouvel({}, 'VO'), versionNouvel({ version: 'VF' }, 'VO'), versionNouvel({ version: 'VF', versionDer: 'VO' }, 'VF'), versionNouvel({ version: 'VF', versionDer: '' }, 'VO'), versionNouvel({ version: 'VF', versionDer: 'VF' }), versionNouvel({})],
   ['VO', '', 'VO', '', '', ''], 'dernière version : série d\'abord, puis application');

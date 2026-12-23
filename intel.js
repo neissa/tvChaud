@@ -104,8 +104,6 @@ export function fusionner(a, b, depuis = 0, conflits) {
     out.vus = [...new Set([...(vieux.vus || []).filter(k => !retire(neuf, vieux)(k)), ...(neuf.vus || []).filter(k => !retire(vieux, neuf)(k))])];
     if (vieux.decoches || neuf.decoches) out.decoches = Object.fromEntries(Object.entries({ ...vieux.decoches, ...neuf.decoches }).filter(([k]) => !out.vus.includes(k)));
   }
-  // versions par épisode : réunies, la plus récente gagne ('' = comme la série)
-  if (vieux.versionEp || neuf.versionEp) out.versionEp = { ...vieux.versionEp, ...neuf.versionEp };
   if (!((neuf.visioCorrige || 0) > (vieux.updatedAt || 0))) { // sauf si je les ai baissés exprès depuis l'autre version
     if (vieux.vuFois || neuf.vuFois) out.vuFois = Math.max(vieux.vuFois || 0, neuf.vuFois || 0);
     if (vieux.vuLe || neuf.vuLe) out.vuLe = [vieux.vuLe, neuf.vuLe].filter(Boolean).sort().pop();
@@ -114,6 +112,11 @@ export function fusionner(a, b, depuis = 0, conflits) {
       out.foisEp = Object.fromEntries(Object.keys({ ...v, ...n }).filter(k => (out.vus || []).includes(k)).map(k => [k, Math.max(v[k] || 1, n[k] || 1)]));
     }
   }
+  // versions par visionnage : la fiche récente gagne, l'ancienne complète les visionnages que la récente ne connaît pas
+  if (vieux.versionEp || neuf.versionEp) out.versionEp = Object.fromEntries(Object.keys({ ...vieux.versionEp, ...neuf.versionEp }).map(k => {
+    const [x, y] = neuf.versionEp?.[k] ? [neuf, vieux] : [vieux, neuf], l = versionsEp(x, k);
+    return [k, [...l, ...versionsEp(y, k).slice(l.length)].slice(0, out.foisEp?.[k] || 1)];
+  }));
   if (conflits && (vieux.updatedAt || 0) > depuis && (neuf.updatedAt || 0) > depuis)
     for (const champ of CHAMPS_CONFLIT) if ((vieux[champ] ?? null) !== (neuf[champ] ?? null))
       conflits.push({ id: neuf.id, titre: neuf.titre, champ, garde: neuf[champ] ?? null, perdu: vieux[champ] ?? null, le: Date.now() });
@@ -228,10 +231,16 @@ export function tempsVu(i, auj) {
   if (vus.some(e => !e.minutes)) return null;
   const r = { minutes: 0, revu: 0, estime: vus.some(e => e.estime) };
   for (const e of vus) { const f = Math.max(e.fois || 1, i.statut === 'vu' ? n : 1); r.minutes += e.minutes * f; r.revu += e.minutes * (f - 1);
-    if (i.versionEp) { const v = i.versionEp[e.k] || i.version || ''; (r.parVersion ||= {})[v] = (r.parVersion[v] || 0) + e.minutes * f; }
+    if (i.versionEp) for (const x of versionsEp(i, e.k, f)) { const v = x || i.version || ''; (r.parVersion ||= {})[v] = (r.parVersion[v] || 0) + e.minutes; }
   }
   return r;
 }
+
+// Version de chaque visionnage d'un épisode ('' = comme la série). Un texte seul = ancien format, valable pour tous.
+export const versionsEp = (i, k, n = i.foisEp?.[k] || 1) => {
+  const v = i.versionEp?.[k];
+  return Array.from({ length: n }, (_, x) => (Array.isArray(v) ? v[x] : v) || '');
+};
 
 // Version d'un épisode qu'on vient de voir : la dernière choisie dans la série, sinon celle de la série, sinon la dernière choisie ailleurs. '' = comme la série.
 export const versionNouvel = (i, derniere = '') => {
