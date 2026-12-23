@@ -4,7 +4,7 @@
 <script type="module">
 import { merge } from './db.js';
 import { filtrer } from './filter.js';
-import { trier, proposer, stats, fusionner, nouveauxFournisseurs, gouts, progression, episodesAVoir, cocher, daterVisio, majEpisodes, duree, nomEp, temps, tempsVu, sujets, majInfos } from './intel.js';
+import { trier, proposer, stats, fusionner, nouveauxFournisseurs, gouts, progression, episodesAVoir, cocher, daterVisio, majEpisodes, duree, nomEp, temps, tempsVu, sujets, majInfos, versionNouvel } from './intel.js';
 import { appareil, completer, incomplet, jetonValide, estLocale, migrerItem, marquerVu, masquer, normaliser, chercher, exportLLM, suggestions } from './util.js';
 const eq = (a, b, n) => { const ok = JSON.stringify(a) === JSON.stringify(b); out.textContent += (ok ? 'OK   ' : 'FAIL ') + n + '\n'; if (!ok) document.title = 'FAIL'; };
 
@@ -108,6 +108,14 @@ const fe = { id: 'z', vus: ['1x1'], foisEp: { '1x1': 3 }, updatedAt: 10 };
 eq(fusionner(fe, { id: 'z', vus: ['1x1'], updatedAt: 20 }).foisEp, { '1x1': 3 }, 'fusion : compteur par épisode, le plus grand');
 eq(fusionner(fe, { ...daterVisio(fe, { ...fe, foisEp: {} }, 20), updatedAt: 20 }).foisEp, {}, 'fusion : compteur baissé exprès, gardé');
 eq([majInfos({ sujets: ['Sport'] }, { langue: 'en', sujets: ['Espace'] }, '').sujets, majInfos({}, {}, '').langue], [['Sport'], null], 'infos : sujets corrigés gardés, langue absente = null');
+
+// version par épisode
+const vp = temps([{ ...sv, versionEp: { '1x1': 'VF', '1x2': '' } }], '');
+eq([vp.minutes, vp.versions, vp.langues], [250, [['VF', 150], ['VO sous-titrée', 100]], [['en', 100]]], 'version par épisode : exception VF, le reste comme la série');
+eq(fusionner({ id: 'z', versionEp: { '1x1': 'VF', '1x2': 'VO' }, updatedAt: 1 }, { id: 'z', versionEp: { '1x1': '', '1x3': 'VF' }, updatedAt: 2 }).versionEp, { '1x1': '', '1x2': 'VO', '1x3': 'VF' }, 'fusion : versions par épisode réunies');
+
+eq([versionNouvel({}, 'VO'), versionNouvel({ version: 'VF' }, 'VO'), versionNouvel({ version: 'VF', versionDer: 'VO' }, 'VF'), versionNouvel({ version: 'VF', versionDer: '' }, 'VO'), versionNouvel({ version: 'VF', versionDer: 'VF' }), versionNouvel({})],
+  ['VO', '', 'VO', '', '', ''], 'dernière version : série d\'abord, puis application');
 
 // filtrer
 const L = [

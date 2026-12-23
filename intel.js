@@ -104,6 +104,8 @@ export function fusionner(a, b, depuis = 0, conflits) {
     out.vus = [...new Set([...(vieux.vus || []).filter(k => !retire(neuf, vieux)(k)), ...(neuf.vus || []).filter(k => !retire(vieux, neuf)(k))])];
     if (vieux.decoches || neuf.decoches) out.decoches = Object.fromEntries(Object.entries({ ...vieux.decoches, ...neuf.decoches }).filter(([k]) => !out.vus.includes(k)));
   }
+  // versions par épisode : réunies, la plus récente gagne ('' = comme la série)
+  if (vieux.versionEp || neuf.versionEp) out.versionEp = { ...vieux.versionEp, ...neuf.versionEp };
   if (!((neuf.visioCorrige || 0) > (vieux.updatedAt || 0))) { // sauf si je les ai baissés exprès depuis l'autre version
     if (vieux.vuFois || neuf.vuFois) out.vuFois = Math.max(vieux.vuFois || 0, neuf.vuFois || 0);
     if (vieux.vuLe || neuf.vuLe) out.vuLe = [vieux.vuLe, neuf.vuLe].filter(Boolean).sort().pop();
@@ -225,9 +227,17 @@ export function tempsVu(i, auj) {
   if (!vus.length) return i.statut === 'vu' ? null : { minutes: 0, revu: 0 };
   if (vus.some(e => !e.minutes)) return null;
   const r = { minutes: 0, revu: 0, estime: vus.some(e => e.estime) };
-  for (const e of vus) { const f = Math.max(e.fois || 1, i.statut === 'vu' ? n : 1); r.minutes += e.minutes * f; r.revu += e.minutes * (f - 1); }
+  for (const e of vus) { const f = Math.max(e.fois || 1, i.statut === 'vu' ? n : 1); r.minutes += e.minutes * f; r.revu += e.minutes * (f - 1);
+    if (i.versionEp) { const v = i.versionEp[e.k] || i.version || ''; (r.parVersion ||= {})[v] = (r.parVersion[v] || 0) + e.minutes * f; }
+  }
   return r;
 }
+
+// Version d'un épisode qu'on vient de voir : la dernière choisie dans la série, sinon celle de la série, sinon la dernière choisie ailleurs. '' = comme la série.
+export const versionNouvel = (i, derniere = '') => {
+  const v = i.versionDer ?? (i.version ? '' : derniere);
+  return v === i.version ? '' : v;
+};
 
 // versionDefaut : version supposée quand la fiche ne la précise pas. Un titre à plusieurs sujets compte dans chacun.
 export function temps(items, auj, versionDefaut = '') {
@@ -240,9 +250,11 @@ export function temps(items, auj, versionDefaut = '') {
     if (!t.minutes) continue;
     r.minutes += t.minutes; r.revu += t.revu; r[i.type === 'tv' ? 'series' : 'films'] += t.minutes;
     if (t.estime) r.estime = true;
-    const v = i.version || versionDefaut;
-    plus(version, i.langue === 'fr' ? 'Français d\'origine' : VERSIONS[v] || 'Non précisée', t.minutes);
-    if (i.langue && i.langue !== 'fr' && (v === 'VO' || v === 'VOSTFR')) plus(langue, i.langue, t.minutes);
+    for (const [choix, m] of Object.entries(t.parVersion || { [i.version || '']: t.minutes })) {
+      const v = choix || versionDefaut;
+      plus(version, i.langue === 'fr' ? 'Français d\'origine' : VERSIONS[v] || 'Non précisée', m);
+      if (i.langue && i.langue !== 'fr' && (v === 'VO' || v === 'VOSTFR')) plus(langue, i.langue, m);
+    }
     for (const s of i.sujets || sujets([], i.genres)) plus(sujet, s, t.minutes);
   }
   return { ...r, versions: top(version, 9), langues: top(langue, 9), sujets: top(sujet, 20) };

@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as tm from './tmdb.js';
 import { filtrer } from './filter.js';
 import { sync, envoyerCopie, connecte, reglagesModifies } from './sync.js';
-import { TRIS, trier, proposer, stats, nouveauxFournisseurs, progression, episodesAVoir, cocher, daterVisio, majEpisodes, majInfos, duree, nomEp, temps, VERSIONS, NOMS_SUJETS, sujets } from './intel.js';
+import { TRIS, trier, proposer, stats, nouveauxFournisseurs, progression, episodesAVoir, cocher, daterVisio, majEpisodes, majInfos, duree, nomEp, temps, versionNouvel, VERSIONS, NOMS_SUJETS, sujets } from './intel.js';
 import { appareil, completer, incomplet, SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -89,7 +89,18 @@ function openItem(i) {
   let maj = i.providersMaj, note = i.note ?? null, tmdbN = i.noteTmdb, tmdbV = i.votesTmdb;
   const tmdbTxt = () => tmdbN ? `Note TMDB : ${tmdbN.toFixed(1)}/10 (${tmdbV} votes)` : 'Note TMDB : inconnue';
   const scens = [...new Set([...Object.keys(tm.SCENARIOS), ...items.flatMap(x => x.scenario || [])])];
-  const sujetsInit = i.sujets || sujets([], i.genres), fois = { ...i.foisEp };
+  const sujetsInit = i.sujets || sujets([], i.genres), fois = { ...i.foisEp }, versionEp = { ...i.versionEp };
+  let versionDer = i.versionDer; // dernière version choisie dans cette fiche
+  const choisirVersion = (v, der) => { versionDer = der; if (v) localStorage.derniereVersion = v; };
+  const voirEp = k => {
+    if (vus.has(k)) return;
+    vus.add(k);
+    const v = versionNouvel({ versionDer, version: $('#d-version').value }, localStorage.derniereVersion);
+    if (v) versionEp[k] ||= v;
+  };
+  const proposerVersion = () => { // premier visionnage : reprend la dernière version choisie, visible et modifiable avant d'enregistrer
+    if (i.statut !== 'vu' && !i.vuFois && !vus.size && !$('#d-version').value) $('#d-version').value = localStorage.derniereVersion || '';
+  };
   let choisi = null; // épisode dont on règle le nombre de visionnages
   const field = (id, label, arr) => `<label>${label}<input id="${id}" value="${esc((arr || []).join(', '))}"></label>`;
   // l'affiche est stockée en petit (w185) ; la fiche la demande en grand, et retombe sur la petite si hors ligne
@@ -129,10 +140,13 @@ function openItem(i) {
       const plein = s.vus && !s.aVoir;
       return `<div class="saison"><button type="button" data-all="${s.n}" class="${plein ? 'on' : ''}" aria-pressed="${!!plein}" aria-label="Saison ${s.n} entièrement vue">${plein ? '✓' : ''}</button>
       <details data-s="${s.n}" ${ouvertes.includes(s.n) ? 'open' : ''}><summary>Saison ${s.n} <span class="mut">${s.vus}/${s.total} vus${s.minutes ? ` · ${env(s)}${duree(s.minutes)}` : ''}</span></summary>
-      <div class="eps">${s.episodes.map(e => `<button type="button" data-e="${e.k}" class="${e.vu ? 'on' : ''} ${e.aVenir ? 'futur' : ''}" aria-pressed="${e.vu}" aria-label="Épisode ${e.e}">${e.vu ? '✓ ' : ''}${e.e}${e.fois > 1 ? ` ×${e.fois}` : ''}<small>${e.aVenir ? (e.sortie ? new Date(e.sortie + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'à venir') : e.minutes ? env(e) + duree(e.minutes) : ''}</small></button>`).join('')}</div>
-      ${s.episodes.filter(e => e.k === choisi).map(e => `<div class="pas"><span>${nomEp(e.k)}</span><button type="button" data-pas="-1" aria-label="Un visionnage de moins">−</button><b role="status">vu ${e.fois} fois</b><button type="button" data-pas="1" aria-label="Un visionnage de plus">+</button></div>`).join('')}
+      <div class="eps">${s.episodes.map(e => `<button type="button" data-e="${e.k}" class="${e.vu ? 'on' : ''} ${e.aVenir ? 'futur' : ''}" aria-pressed="${e.vu}" aria-label="Épisode ${e.e}">${e.vu ? '✓ ' : ''}${e.e}${e.fois > 1 ? ` ×${e.fois}` : ''}<small>${e.aVenir ? (e.sortie ? new Date(e.sortie + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'à venir') : e.minutes ? env(e) + duree(e.minutes) : ''}${versionEp[e.k] ? ' ' + versionEp[e.k] : ''}</small></button>`).join('')}</div>
+      ${s.episodes.filter(e => e.k === choisi).map(e => `<div class="pas"><span>${nomEp(e.k)}</span><button type="button" data-pas="-1" aria-label="Un visionnage de moins">−</button><b role="status">vu ${e.fois} fois</b><button type="button" data-pas="1" aria-label="Un visionnage de plus">+</button></div>
+        <label>Version de ${nomEp(e.k)}<select id="d-vep"><option value="">Comme la série</option>${Object.entries(VERSIONS).map(([v, t]) => `<option value="${v}" ${versionEp[e.k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}
       ${s.vus ? `<button type="button" data-resaison="${s.n}">Saison revue (+1)</button>` : ''}</details></div>`;
     }).join('');
+    const sel = $('#d-vep');
+    if (sel) sel.onchange = () => { versionEp[choisi] = sel.value; choisirVersion(sel.value, sel.value); dessinerEps(); $('#d-vep').focus(); };
   };
   const sujetsChoisis = () => { // enregistrés seulement si je les ai changés, pour laisser TMDB remplir le reste
     const l = [...d.querySelectorAll('.d-sujet:checked')].map(x => x.value);
@@ -145,6 +159,8 @@ function openItem(i) {
     dessinerEps();
   };
   dessinerEps();
+  $('#d-version').onchange = e => choisirVersion(e.target.value, '');
+  $('#d-st').onchange = e => { if (e.target.value === 'vu') proposerVersion(); };
   const fiche = d.ouverte = {}; // jeton : ignore une réponse arrivée après l'ouverture d'une autre fiche
   if (i.type === 'tv' && i.tmdbId && !i.episodesMaj && tm.cfg().key && navigator.onLine)
     tm.details('tv', i.tmdbId).then(x => { if (d.open && d.ouverte === fiche) recevoirEps(x); }).catch(() => {}); // sans réseau : on garde ce qu'on a
@@ -159,17 +175,18 @@ function openItem(i) {
       $('#d-prov').value = (has ? cur.filter(p => p.toLowerCase() !== s.toLowerCase()) : [...cur, s]).join(', ');
       b.textContent = `${has ? '+' : '✓'} ${s}`;
     } else if (b.id === 'd-revu') {
+      proposerVersion();
       $('#d-vule').value = aujourdhui();
       $('#d-fois').value = (+$('#d-fois').value || 0) + 1;
     } else if (b.dataset.e) {
       const k = b.dataset.e;
-      if (!vus.has(k)) vus.add(k); // déjà vu : l'appui ouvre le compteur, « − » décoche
+      voirEp(k); // déjà vu : l'appui ouvre le compteur, « − » décoche
       choisi = k;
       dessinerEps(); d.querySelector(`[data-e="${k}"]`).focus();
     }
     else if (b.dataset.pas) {
       const n = (fois[choisi] || 1) * vus.has(choisi) + +b.dataset.pas;
-      if (n < 1) { vus.delete(choisi); delete fois[choisi]; } else { vus.add(choisi); fois[choisi] = n; }
+      if (n < 1) { vus.delete(choisi); delete fois[choisi]; } else { voirEp(choisi); fois[choisi] = n; }
       const cible = n < 1 ? `[data-e="${choisi}"]` : `[data-pas="${b.dataset.pas}"]`;
       if (n < 1) choisi = null;
       dessinerEps(); d.querySelector(cible).focus();
@@ -179,7 +196,7 @@ function openItem(i) {
     }
     else if (b.dataset.all) {
       const s = prog().saisons.find(x => x.n === b.dataset.all), on = s.aVoir > 0; // coche ce qui est diffusé, sinon décoche tout
-      s.episodes.forEach(e => on ? e.aVenir || vus.add(e.k) : (vus.delete(e.k), delete fois[e.k]));
+      s.episodes.forEach(e => on ? e.aVenir || voirEp(e.k) : (vus.delete(e.k), delete fois[e.k]));
       choisi = null;
       dessinerEps(); d.querySelector(`[data-all="${s.n}"]`).focus();
     } else if (b.id === 'd-close' || b.id === 'd-x') d.close();
@@ -195,7 +212,7 @@ function openItem(i) {
     } else if (b.id === 'd-save') {
       await db.put(daterVisio(i, marquerVu({
         ...i, ...cocher(i, [...vus], $('#d-st').value), note, noteV: 2, version: $('#d-version').value || null,
-        foisEp: Object.fromEntries(Object.entries(fois).filter(([k, n]) => n > 1 && vus.has(k))), ...sujetsChoisis(), noteTmdb: tmdbN, votesTmdb: tmdbV,
+        foisEp: Object.fromEntries(Object.entries(fois).filter(([k, n]) => n > 1 && vus.has(k))), ...(Object.keys(versionEp).length && { versionEp }), ...(versionDer !== undefined && { versionDer }), ...sujetsChoisis(), noteTmdb: tmdbN, votesTmdb: tmdbV,
         vuLe: $('#d-vule').value || null, vuFois: +$('#d-fois').value || 0,
         avis: $('#d-avis').value, tags: csv($('#d-tags').value),
         genres: csv($('#d-genres').value), realisateurs: csv($('#d-real').value), acteurs: csv($('#d-act').value),
@@ -212,7 +229,7 @@ function openItem(i) {
 async function addTmdb(type, id, st = 'avoir') {
   const { scenarioAuto, ...x } = await tm.details(type, id);
   const vus = st === 'vu' ? progression(x, aujourdhui()).saisons.flatMap(s => s.episodes).filter(e => !e.aVenir).map(e => e.k) : [];
-  await db.put(marquerVu({ ...x, episodesMaj: x.eps ? x.providersMaj : undefined, id: `${type}-${id}`, statut: st, note: null, noteV: 2, avis: '', tags: [], scenario: scenarioAuto, vus }, aujourdhui()));
+  await db.put(marquerVu({ ...x, episodesMaj: x.eps ? x.providersMaj : undefined, id: `${type}-${id}`, statut: st, note: null, noteV: 2, avis: '', tags: [], scenario: scenarioAuto, vus, version: (st === 'vu' && localStorage.derniereVersion) || null }, aujourdhui()));
   await load();
 }
 
@@ -489,7 +506,8 @@ $('#episodes').onclick = async e => {
   const b = e.target.closest('[data-vu]');
   if (!b) return openItem(i);
   b.disabled = true; // un double appui ne doit pas compter deux fois
-  await db.put(marquerVu({ ...i, ...cocher(i, [...(i.vus || []), b.dataset.vu]), vuLe: aujourdhui() }, aujourdhui()));
+  const v = versionNouvel(i, localStorage.derniereVersion);
+  await db.put(marquerVu({ ...i, ...(v && { versionEp: { ...i.versionEp, [b.dataset.vu]: v } }), ...cocher(i, [...(i.vus || []), b.dataset.vu]), vuLe: aujourdhui() }, aujourdhui()));
   await load();
 };
 
