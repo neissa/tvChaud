@@ -501,6 +501,16 @@ async function verifierMaj() {
     return dispo;
   } catch { return null; }
 }
+// Lien de l'application (sans #, ni paramètres) : partage natif sur téléphone, sinon copie.
+const LIEN = location.origin + location.pathname.replace(/index\.html$/, '');
+$('#lien').value = LIEN;
+$('#lien').onfocus = e => e.target.select();
+$('#partager').onclick = async () => {
+  const d = { title: 'tvChaud', text: 'tvChaud : ma liste de films et séries à voir, et où les regarder.', url: LIEN };
+  if (navigator.share) { try { await navigator.share(d); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(LIEN); $('#partage-etat').textContent = '✓ Lien copié : colle-le dans un message.'; }
+  catch { $('#lien').select(); $('#partage-etat').textContent = 'Copie le lien ci-dessus.'; }
+};
 $('#maj-go').onclick = $('#maj-set').onclick = () => location.reload();
 $('#maj-check').onclick = async () => {
   $('#maj-etat').textContent = 'Vérification…';
