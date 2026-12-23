@@ -71,6 +71,7 @@ export function normaliser(m, existants = [], today = aujourdhui()) {
   if (m.version) {
     if (!VERSIONS[m.version]) throw new Error('version : VF, VOSTFR ou VO');
     out.version = m.version;
+    if (out.versions) out.versions = out.versions.map(() => m.version); // vaut pour tous les visionnages
   }
   if (m.avis !== undefined) out.avis = String(m.avis);
   for (const k of ['tags', 'genres', 'providers']) if (m[k] !== undefined) out[k] = arr(m[k], k);

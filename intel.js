@@ -112,6 +112,10 @@ export function fusionner(a, b, depuis = 0, conflits) {
       out.foisEp = Object.fromEntries(Object.keys({ ...v, ...n }).filter(k => (out.vus || []).includes(k)).map(k => [k, Math.max(v[k] || 1, n[k] || 1)]));
     }
   }
+  if (vieux.versions || neuf.versions) {
+    const [x, y] = neuf.versions ? [neuf, vieux] : [vieux, neuf], l = versionsFilm(x);
+    out.versions = [...l, ...versionsFilm(y).slice(l.length)].slice(0, Math.max(1, out.vuFois || 0));
+  }
   // versions par visionnage : la fiche récente gagne, l'ancienne complète les visionnages que la récente ne connaît pas
   if (vieux.versionEp || neuf.versionEp) out.versionEp = Object.fromEntries(Object.keys({ ...vieux.versionEp, ...neuf.versionEp }).map(k => {
     const [x, y] = neuf.versionEp?.[k] ? [neuf, vieux] : [vieux, neuf], l = versionsEp(x, k);
@@ -223,7 +227,13 @@ export const majInfos = (i, x, auj) => ({ ...majEpisodes(i, x, auj), minutes: x.
 // Temps passé sur un titre, visionnages répétés compris. null = vu, mais durée inconnue.
 export function tempsVu(i, auj) {
   const n = Math.max(i.vuFois || 0, i.statut === 'vu' ? 1 : 0);
-  if (i.type !== 'tv') return !n ? { minutes: 0, revu: 0 } : i.minutes ? { minutes: i.minutes * n, revu: i.minutes * (n - 1) } : null;
+  if (i.type !== 'tv') {
+    if (!n) return { minutes: 0, revu: 0 };
+    if (!i.minutes) return null;
+    const r = { minutes: i.minutes * n, revu: i.minutes * (n - 1) };
+    if (i.versions) { r.parVersion = {}; for (const v of versionsFilm(i, n)) r.parVersion[v] = (r.parVersion[v] || 0) + i.minutes; }
+    return r;
+  }
   const p = progression(i, auj), eps = p.saisons.flatMap(s => s.episodes);
   // série déclarée vue sans épisode coché : tous ceux déjà diffusés comptent
   const vus = p.vus ? eps.filter(e => e.vu) : i.statut === 'vu' ? eps.filter(e => !e.aVenir) : [];
@@ -241,6 +251,9 @@ export const versionsEp = (i, k, n = i.foisEp?.[k] || 1) => {
   const v = i.versionEp?.[k];
   return Array.from({ length: n }, (_, x) => (Array.isArray(v) ? v[x] : v) || '');
 };
+
+// Idem pour un film ('' = non précisée) ; sans détail, la version de la fiche vaut pour tous.
+export const versionsFilm = (i, n = Math.max(1, i.vuFois || 0)) => Array.from({ length: n }, (_, x) => i.versions?.[x] ?? i.version ?? '');
 
 // Version d'un épisode qu'on vient de voir : la dernière choisie dans la série, sinon celle de la série, sinon la dernière choisie ailleurs. '' = comme la série.
 export const versionNouvel = (i, derniere = '') => {

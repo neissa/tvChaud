@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as tm from './tmdb.js';
 import { filtrer } from './filter.js';
 import { sync, envoyerCopie, connecte, reglagesModifies } from './sync.js';
-import { TRIS, trier, proposer, stats, nouveauxFournisseurs, progression, episodesAVoir, cocher, daterVisio, majEpisodes, majInfos, duree, nomEp, temps, versionNouvel, versionsEp, VERSIONS, NOMS_SUJETS, sujets } from './intel.js';
+import { TRIS, trier, proposer, stats, nouveauxFournisseurs, progression, episodesAVoir, cocher, daterVisio, majEpisodes, majInfos, duree, nomEp, temps, versionNouvel, versionsEp, versionsFilm, VERSIONS, NOMS_SUJETS, sujets } from './intel.js';
 import { appareil, completer, incomplet, SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -102,8 +102,18 @@ function openItem(i) {
   };
   const revoirEp = k => { versionEp[k] = [...versions(k), versionSuivante()]; fois[k] = versionEp[k].length; };
   const oublierEp = k => { vus.delete(k); delete fois[k]; delete versionEp[k]; };
+  // Film : un choix par visionnage, leur nombre suit « Nombre de fois ».
+  const film = i.type !== 'tv', vf = film ? versionsFilm(i) : [];
+  const nbVf = () => Math.min(50, Math.max(1, Math.floor(+$('#d-fois').value) || 0)); // shortcut: 50 choix affichés au plus, au-delà la version de la fiche vaut
+  const dessinerFilm = () => {
+    const n = nbVf();
+    while (vf.length < n) vf.push(vf.at(-1) || localStorage.derniereVersion || ''); // un nouveau visionnage reprend la dernière version
+    $('#d-versions').innerHTML = vf.slice(0, n).map((c, x) => `<label>${n > 1 ? `Version du ${x ? x + 1 + 'e' : '1er'} visionnage` : 'Version regardée'}<select data-vf="${x}"><option value="">Non précisée</option>${Object.entries(VERSIONS).map(([v, t]) => `<option value="${v}" ${c === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('');
+  };
   const proposerVersion = () => { // premier visionnage : reprend la dernière version choisie, visible et modifiable avant d'enregistrer
-    if (i.statut !== 'vu' && !i.vuFois && !vus.size && !$('#d-version').value) $('#d-version').value = localStorage.derniereVersion || '';
+    if (i.statut === 'vu' || i.vuFois || vus.size) return;
+    if (film) { vf[0] ||= localStorage.derniereVersion || ''; dessinerFilm(); }
+    else $('#d-version').value ||= localStorage.derniereVersion || '';
   };
   let choisi = null; // épisode dont on règle le nombre de visionnages
   const field = (id, label, arr) => `<label>${label}<input id="${id}" value="${esc((arr || []).join(', '))}"></label>`;
@@ -118,7 +128,7 @@ function openItem(i) {
   <p class="mut" id="d-tmdb">${tmdbTxt()}</p>
   <div class="row"><label>Dernier visionnage<input id="d-vule" type="date" value="${esc(i.vuLe || '')}"></label>
   <label>Nombre de fois<input id="d-fois" type="number" min="0" value="${esc(i.vuFois || '')}"></label></div>
-  <label>Version regardée<select id="d-version"><option value="">Non précisée</option>${Object.entries(VERSIONS).map(([v, t]) => `<option value="${v}" ${i.version === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+  ${film ? '<div id="d-versions"></div>' : `<label>Version regardée<select id="d-version"><option value="">Non précisée</option>${Object.entries(VERSIONS).map(([v, t]) => `<option value="${v}" ${i.version === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`}
   <button type="button" id="d-revu">Revu aujourd'hui (+1)</button>
   <label>Avis<textarea id="d-avis" rows="3">${esc(i.avis)}</textarea></label>
   ${field('d-tags', 'Tags (virgules)', i.tags)}
@@ -165,7 +175,11 @@ function openItem(i) {
     dessinerEps();
   };
   dessinerEps();
-  $('#d-version').onchange = e => choisirVersion(e.target.value, '');
+  if (film) {
+    dessinerFilm();
+    $('#d-fois').onchange = dessinerFilm;
+    $('#d-versions').onchange = e => { vf[e.target.dataset.vf] = e.target.value; if (e.target.value) localStorage.derniereVersion = e.target.value; };
+  } else $('#d-version').onchange = e => choisirVersion(e.target.value, '');
   $('#d-st').onchange = e => { if (e.target.value === 'vu') proposerVersion(); };
   const fiche = d.ouverte = {}; // jeton : ignore une réponse arrivée après l'ouverture d'une autre fiche
   if (i.type === 'tv' && i.tmdbId && !i.episodesMaj && tm.cfg().key && navigator.onLine)
@@ -184,6 +198,7 @@ function openItem(i) {
       proposerVersion();
       $('#d-vule').value = aujourdhui();
       $('#d-fois').value = (+$('#d-fois').value || 0) + 1;
+      if (film) dessinerFilm();
     } else if (b.dataset.e) {
       const k = b.dataset.e;
       voirEp(k); // déjà vu : l'appui ouvre le compteur, « − » décoche
@@ -220,7 +235,7 @@ function openItem(i) {
       } catch (x) { alert(err(x)); }
     } else if (b.id === 'd-save') {
       await db.put(daterVisio(i, marquerVu({
-        ...i, ...cocher(i, [...vus], $('#d-st').value), note, noteV: 2, version: $('#d-version').value || null,
+        ...i, ...cocher(i, [...vus], $('#d-st').value), note, noteV: 2, ...(film ? { versions: vf.slice(0, nbVf()), version: vf.slice(0, nbVf()).filter(Boolean).pop() || null } : { version: $('#d-version').value || null }),
         foisEp: Object.fromEntries(Object.entries(fois).filter(([k, n]) => n > 1 && vus.has(k))), ...((i.versionEp || Object.keys(versionEp).length) && { versionEp }), ...(versionDer !== undefined && { versionDer }), ...sujetsChoisis(), noteTmdb: tmdbN, votesTmdb: tmdbV,
         vuLe: $('#d-vule').value || null, vuFois: +$('#d-fois').value || 0,
         avis: $('#d-avis').value, tags: csv($('#d-tags').value),
