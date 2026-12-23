@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as tm from './tmdb.js';
 import { filtrer } from './filter.js';
 import { sync, envoyerCopie, connecte, reglagesModifies } from './sync.js';
-import { TRIS, trier, proposer, stats, nouveauxFournisseurs, progression, episodesAVoir, cocher, daterVisio, majEpisodes, duree, nomEp } from './intel.js';
+import { TRIS, trier, proposer, stats, nouveauxFournisseurs, progression, episodesAVoir, cocher, daterVisio, majEpisodes, majInfos, duree, nomEp, temps, VERSIONS, NOMS_SUJETS, sujets } from './intel.js';
 import { appareil, completer, incomplet, SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -89,6 +89,8 @@ function openItem(i) {
   let maj = i.providersMaj, note = i.note ?? null, tmdbN = i.noteTmdb, tmdbV = i.votesTmdb;
   const tmdbTxt = () => tmdbN ? `Note TMDB : ${tmdbN.toFixed(1)}/10 (${tmdbV} votes)` : 'Note TMDB : inconnue';
   const scens = [...new Set([...Object.keys(tm.SCENARIOS), ...items.flatMap(x => x.scenario || [])])];
+  const sujetsInit = i.sujets || sujets([], i.genres), fois = { ...i.foisEp };
+  let choisi = null; // épisode dont on règle le nombre de visionnages
   const field = (id, label, arr) => `<label>${label}<input id="${id}" value="${esc((arr || []).join(', '))}"></label>`;
   // l'affiche est stockée en petit (w185) ; la fiche la demande en grand, et retombe sur la petite si hors ligne
   const grande = i.affiche ? `<img class="aff" src="${esc(i.affiche.replace('/w185/', '/w500/'))}" onerror="this.onerror=null;this.src='${esc(i.affiche)}'" alt="Affiche de ${esc(i.titre)}">` : '';
@@ -101,10 +103,12 @@ function openItem(i) {
   <p class="mut" id="d-tmdb">${tmdbTxt()}</p>
   <div class="row"><label>Dernier visionnage<input id="d-vule" type="date" value="${esc(i.vuLe || '')}"></label>
   <label>Nombre de fois<input id="d-fois" type="number" min="0" value="${esc(i.vuFois || '')}"></label></div>
+  <label>Version regardée<select id="d-version"><option value="">Non précisée</option>${Object.entries(VERSIONS).map(([v, t]) => `<option value="${v}" ${i.version === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   <button type="button" id="d-revu">Revu aujourd'hui (+1)</button>
   <label>Avis<textarea id="d-avis" rows="3">${esc(i.avis)}</textarea></label>
   ${field('d-tags', 'Tags (virgules)', i.tags)}
   <label>Type de scénario</label><div>${scens.map(s => `<label style="display:inline-block;margin-right:8px"><input type="checkbox" class="d-sc" value="${esc(s)}" ${(i.scenario || []).includes(s) ? 'checked' : ''} style="width:auto"> ${esc(s)}</label>`).join('')}</div>
+  <label>Sujets (pour les stats)</label><div>${NOMS_SUJETS.map(s => `<label style="display:inline-block;margin-right:8px"><input type="checkbox" class="d-sujet" value="${esc(s)}" ${sujetsInit.includes(s) ? 'checked' : ''}> ${esc(s)}</label>`).join('')}</div>
   ${field('d-prov', 'Où regarder (virgules)', i.providers)}
   <div class="row">${SOURCES_LOCALES.map(s => `<button type="button" data-src="${s}">${(i.providers || []).some(p => p.toLowerCase() === s.toLowerCase()) ? '✓' : '+'} ${s}</button>`).join('')}</div>
   <p class="mut">Streaming availability data provided by JustWatch.</p>
@@ -112,7 +116,7 @@ function openItem(i) {
   <div class="row" style="margin-top:14px"><button class="pri" id="d-save">Enregistrer</button><button id="d-del">Supprimer</button><button id="d-close">Fermer</button></div>`;
 
   // Épisodes : redessinés à chaque coche ; au départ, seule la saison du prochain épisode est ouverte.
-  const prog = () => progression({ ...i, vus: [...vus] }, aujourdhui());
+  const prog = () => progression({ ...i, vus: [...vus], foisEp: fois }, aujourdhui());
   const env = x => x.estime ? '≈ ' : '';
   const dessinerEps = () => {
     const p = prog(), z = $('#d-eps');
@@ -125,8 +129,14 @@ function openItem(i) {
       const plein = s.vus && !s.aVoir;
       return `<div class="saison"><button type="button" data-all="${s.n}" class="${plein ? 'on' : ''}" aria-pressed="${!!plein}" aria-label="Saison ${s.n} entièrement vue">${plein ? '✓' : ''}</button>
       <details data-s="${s.n}" ${ouvertes.includes(s.n) ? 'open' : ''}><summary>Saison ${s.n} <span class="mut">${s.vus}/${s.total} vus${s.minutes ? ` · ${env(s)}${duree(s.minutes)}` : ''}</span></summary>
-      <div class="eps">${s.episodes.map(e => `<button type="button" data-e="${e.k}" class="${e.vu ? 'on' : ''} ${e.aVenir ? 'futur' : ''}" aria-pressed="${e.vu}" aria-label="Épisode ${e.e}">${e.vu ? '✓ ' : ''}${e.e}<small>${e.aVenir ? (e.sortie ? new Date(e.sortie + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'à venir') : e.minutes ? env(e) + duree(e.minutes) : ''}</small></button>`).join('')}</div></details></div>`;
+      <div class="eps">${s.episodes.map(e => `<button type="button" data-e="${e.k}" class="${e.vu ? 'on' : ''} ${e.aVenir ? 'futur' : ''}" aria-pressed="${e.vu}" aria-label="Épisode ${e.e}">${e.vu ? '✓ ' : ''}${e.e}${e.fois > 1 ? ` ×${e.fois}` : ''}<small>${e.aVenir ? (e.sortie ? new Date(e.sortie + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'à venir') : e.minutes ? env(e) + duree(e.minutes) : ''}</small></button>`).join('')}</div>
+      ${s.episodes.filter(e => e.k === choisi).map(e => `<div class="pas"><span>${nomEp(e.k)}</span><button type="button" data-pas="-1" aria-label="Un visionnage de moins">−</button><b role="status">vu ${e.fois} fois</b><button type="button" data-pas="1" aria-label="Un visionnage de plus">+</button></div>`).join('')}
+      ${s.vus ? `<button type="button" data-resaison="${s.n}">Saison revue (+1)</button>` : ''}</details></div>`;
     }).join('');
+  };
+  const sujetsChoisis = () => { // enregistrés seulement si je les ai changés, pour laisser TMDB remplir le reste
+    const l = [...d.querySelectorAll('.d-sujet:checked')].map(x => x.value);
+    return l.join() === sujetsInit.join() ? {} : { sujets: l };
   };
   const recevoirEps = x => { // épisodes reçus de TMDB pendant que la fiche est ouverte
     const n = majEpisodes({ ...i, vus: [...vus] }, x, aujourdhui());
@@ -153,12 +163,24 @@ function openItem(i) {
       $('#d-fois').value = (+$('#d-fois').value || 0) + 1;
     } else if (b.dataset.e) {
       const k = b.dataset.e;
-      vus.has(k) ? vus.delete(k) : vus.add(k);
+      if (!vus.has(k)) vus.add(k); // déjà vu : l'appui ouvre le compteur, « − » décoche
+      choisi = k;
       dessinerEps(); d.querySelector(`[data-e="${k}"]`).focus();
+    }
+    else if (b.dataset.pas) {
+      const n = (fois[choisi] || 1) * vus.has(choisi) + +b.dataset.pas;
+      if (n < 1) { vus.delete(choisi); delete fois[choisi]; } else { vus.add(choisi); fois[choisi] = n; }
+      const cible = n < 1 ? `[data-e="${choisi}"]` : `[data-pas="${b.dataset.pas}"]`;
+      if (n < 1) choisi = null;
+      dessinerEps(); d.querySelector(cible).focus();
+    } else if (b.dataset.resaison) {
+      prog().saisons.find(x => x.n === b.dataset.resaison).episodes.filter(e => e.vu).forEach(e => { fois[e.k] = e.fois + 1; });
+      dessinerEps(); d.querySelector(`[data-resaison="${b.dataset.resaison}"]`).focus();
     }
     else if (b.dataset.all) {
       const s = prog().saisons.find(x => x.n === b.dataset.all), on = s.aVoir > 0; // coche ce qui est diffusé, sinon décoche tout
-      s.episodes.forEach(e => on ? e.aVenir || vus.add(e.k) : vus.delete(e.k));
+      s.episodes.forEach(e => on ? e.aVenir || vus.add(e.k) : (vus.delete(e.k), delete fois[e.k]));
+      choisi = null;
       dessinerEps(); d.querySelector(`[data-all="${s.n}"]`).focus();
     } else if (b.id === 'd-close' || b.id === 'd-x') d.close();
     else if (b.id === 'd-del') { d.close(); supprimer(i); }
@@ -172,7 +194,8 @@ function openItem(i) {
       } catch (x) { alert(err(x)); }
     } else if (b.id === 'd-save') {
       await db.put(daterVisio(i, marquerVu({
-        ...i, ...cocher(i, [...vus], $('#d-st').value), note, noteV: 2, noteTmdb: tmdbN, votesTmdb: tmdbV,
+        ...i, ...cocher(i, [...vus], $('#d-st').value), note, noteV: 2, version: $('#d-version').value || null,
+        foisEp: Object.fromEntries(Object.entries(fois).filter(([k, n]) => n > 1 && vus.has(k))), ...sujetsChoisis(), noteTmdb: tmdbN, votesTmdb: tmdbV,
         vuLe: $('#d-vule').value || null, vuFois: +$('#d-fois').value || 0,
         avis: $('#d-avis').value, tags: csv($('#d-tags').value),
         genres: csv($('#d-genres').value), realisateurs: csv($('#d-real').value), acteurs: csv($('#d-act').value),
@@ -470,17 +493,17 @@ $('#episodes').onclick = async e => {
   await load();
 };
 
-// Durées et nouveaux épisodes : une fois par semaine et par série, 15 au plus par lancement, les séries en cours d'abord.
+// Durée, langue et sujets (une fois par titre), nouveaux épisodes (une fois par semaine et par série) : 40 titres au plus par lancement.
 async function actualiserEpisodes() {
   if (!tm.cfg().key || !navigator.onLine) return;
-  const l = items.filter(i => i.type === 'tv' && i.tmdbId && (!i.episodesMaj || (i.statut !== 'avoir' && Date.now() - i.episodesMaj > 7 * 864e5)))
-    .sort((a, b) => (b.statut === 'encours') - (a.statut === 'encours')).slice(0, 15);
+  const l = items.filter(i => i.tmdbId && (i.langue === undefined || (i.type === 'tv' && (!i.episodesMaj || (i.statut !== 'avoir' && Date.now() - i.episodesMaj > 7 * 864e5)))))
+    .sort((a, b) => ['encours', 'vu', 'avoir'].indexOf(a.statut) - ['encours', 'vu', 'avoir'].indexOf(b.statut)).slice(0, 40);
   let n = 0;
   for (const i of l) {
     try {
-      const x = await tm.details('tv', i.tmdbId), frais = (await db.all()).find(y => y.id === i.id); // relu : la fiche a pu changer entre-temps
+      const x = await tm.details(i.type, i.tmdbId), frais = (await db.all()).find(y => y.id === i.id); // relu : la fiche a pu changer entre-temps
       // updatedAt inchangé : ces données TMDB ne doivent pas l'emporter sur une vraie modification d'un autre appareil
-      if (frais) { await db.putMany([majEpisodes(frais, x, aujourdhui())]); n++; }
+      if (frais) { await db.putMany([majInfos(frais, x, aujourdhui())]); n++; }
     } catch { break; }
   }
   if (n) await load();
@@ -490,7 +513,21 @@ async function actualiserEpisodes() {
 function renderStats() {
   const s = stats(items), max = rows => Math.max(1, ...rows.map(r => r[1]));
   const barres = rows => rows.length ? rows.map(([nom, n]) => `<div class="ligne"><span>${esc(nom)}</span><div><div class="bar" style="width:${n ? Math.max(3, Math.round(100 * n / max(rows))) : 0}%"></div></div><span>${n}</span></div>`).join('') : '<p class="mut">Pas encore de données.</p>';
-  $('#stats').innerHTML = `<h2 class="t">Ma liste (${s.total})</h2>` + barres([['À voir', s.parStatut.avoir], ['En cours', s.parStatut.encours], ['Vus', s.parStatut.vu]])
+  const t = temps(items, aujourdhui(), localStorage.versionDefaut), env = t.estime ? '≈ ' : '';
+  const heures = rows => rows.map(([nom, n]) => `<div class="ligne t"><span>${esc(nom)}</span><div><div class="bar" style="width:${Math.max(3, Math.round(100 * n / max(rows)))}%"></div></div><span>${duree(n)}</span></div>`).join('');
+  const nomLangue = c => { try { const n = new Intl.DisplayNames('fr', { type: 'language' }).of(c === 'cn' ? 'yue' : c); return n[0].toUpperCase() + n.slice(1); } catch { return c; } }; // TMDB note « cn » le cantonais
+  const etudes = [...t.sujets, ...t.langues.map(([c, n]) => [`Langue : ${nomLangue(c).toLowerCase()}`, n])].sort((a, b) => b[1] - a[1]);
+  const jours = t.minutes / 1440;
+  $('#stats').innerHTML = `<h2 class="t">Mon temps de visionnage</h2>` + (t.minutes
+    ? `<p><b style="font-size:calc(24px*var(--z))">${env}${duree(t.minutes)}</b>${jours >= 1 ? ` <span class="mut">soit ${jours.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} jours</span>` : ''}</p>`
+      + heures([['Films', t.films], ['Séries', t.series], ['Dont revu', t.revu]].filter(r => r[1]))
+      + '<h2 class="t">Par version</h2>' + heures(t.versions)
+      + '<h2 class="t">Si c\'était des études</h2>' + (etudes.length ? heures(etudes) : '<p class="mut">Pas encore de sujet reconnu.</p>')
+      + '<p class="mut">Temps passé devant des titres qui parlent de ce sujet. Un titre à plusieurs sujets compte dans chacun. Une langue compte quand tu regardes en VO, sous-titrée ou non.</p>'
+    : '<p class="mut">Marque des titres comme vus pour voir ton temps ici.</p>')
+    + (t.sansDuree ? `<p class="mut">${t.sansDuree} titre(s) vu(s) sans durée connue, non compté(s).</p>` : '')
+    + `<label>Quand la version n'est pas précisée, compter comme<select id="st-version"><option value="">Non précisée</option>${Object.entries(VERSIONS).map(([v, n]) => `<option value="${v}" ${localStorage.versionDefaut === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`
+    + `<h2 class="t">Ma liste (${s.total})</h2>` + barres([['À voir', s.parStatut.avoir], ['En cours', s.parStatut.encours], ['Vus', s.parStatut.vu]])
     + '<h2 class="t">Mes notes</h2>' + (s.noteMoyenne ? `<p class="mut">Moyenne : ${EMOJI[Math.round(s.noteMoyenne)]} ${s.noteMoyenne.toFixed(1)} sur 4</p>` : '')
     + barres([1, 2, 3, 4].map(n => [`${EMOJI[n]} ${NOTES[n]}`, s.parNote[n - 1]]))
     + '<h2 class="t">Vus par année</h2>' + barres(s.parAnnee)
@@ -498,6 +535,8 @@ function renderStats() {
     + '<h2 class="t">Réalisateurs que j\'aime</h2>' + barres(s.topRealisateurs)
     + `<p class="mut" style="margin-top:16px">${s.revisions} revisionnage(s) · ${s.episodesVus} épisode(s) vu(s)</p>`;
 }
+
+$('#stats').onchange = e => { if (e.target.id === 'st-version') { localStorage.versionDefaut = e.target.value; modifie(); renderStats(); } };
 
 // --- Affichage : thème et taille du texte (appliqués aussi au démarrage par un petit script dans index.html) ---
 $('#set-theme').value = localStorage.theme || 'auto';

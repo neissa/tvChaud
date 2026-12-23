@@ -10,7 +10,7 @@ let token = null, expire = 0;
 export const connecte = () => jetonValide(expire);
 
 // Réglages sauvegardés avec la liste (pas l'ID client Google : il est propre à l'appareil). Le plus récent gagne.
-const CLES = ['tmdbKey', 'country', 'services'];
+const CLES = ['tmdbKey', 'country', 'services', 'versionDefaut'];
 export const reglagesModifies = () => { localStorage.reglagesMaj = Date.now(); };
 const lireReglages = () => ({ maj: +localStorage.reglagesMaj || 0, valeurs: Object.fromEntries(CLES.filter(k => localStorage[k]).map(k => [k, localStorage[k]])) });
 function fusionnerReglages(distant) {

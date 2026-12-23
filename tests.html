@@ -4,7 +4,7 @@
 <script type="module">
 import { merge } from './db.js';
 import { filtrer } from './filter.js';
-import { trier, proposer, stats, fusionner, nouveauxFournisseurs, gouts, progression, episodesAVoir, cocher, daterVisio, majEpisodes, duree, nomEp } from './intel.js';
+import { trier, proposer, stats, fusionner, nouveauxFournisseurs, gouts, progression, episodesAVoir, cocher, daterVisio, majEpisodes, duree, nomEp, temps, tempsVu, sujets, majInfos } from './intel.js';
 import { appareil, completer, incomplet, jetonValide, estLocale, migrerItem, marquerVu, masquer, normaliser, chercher, exportLLM, suggestions } from './util.js';
 const eq = (a, b, n) => { const ok = JSON.stringify(a) === JSON.stringify(b); out.textContent += (ok ? 'OK   ' : 'FAIL ') + n + '\n'; if (!ok) document.title = 'FAIL'; };
 
@@ -92,6 +92,22 @@ for (const [x, y] of [[bz, vz], [vz, bz]]) eq([fusionner(x, y).vuFois, fusionner
 eq(fusionner(bz, { ...vz, vuFois: 4, updatedAt: 60 }).vuFois, 4, 'fusion : revu plus tard ailleurs, le plus grand gagne');
 eq(daterVisio(vz, { ...vz, vuLe: null }, 50).visioCorrige, 50, 'date effacée : datée aussi');
 eq([daterVisio(vz, { ...vz, vuFois: 4 }).visioCorrige, daterVisio(undefined, vz).visioCorrige], [undefined, undefined], 'hausse ou nouvelle fiche : rien à dater');
+
+// temps de visionnage, versions, sujets
+eq(sujets(['nasa', 'time travel'], []), ['Espace'], 'sujets : mot-clé');
+eq([sujets(['spacey', 'party'], []), sujets([], ['Crime', 'Histoire'])], [[], ['Histoire', 'Droit et enquête']], 'sujets : mots entiers seulement, genres');
+const sv = { ...sr, foisEp: { '1x1': 3 }, langue: 'en', version: 'VOSTFR', sujets: ['Espace'] };
+eq(tempsVu(sv, ''), { minutes: 50 * 3 + 60 + 40, revu: 100, estime: false }, 'temps : épisode vu 3 fois');
+eq(tempsVu({ type: 'movie', statut: 'vu', minutes: 120, vuFois: 2 }, ''), { minutes: 240, revu: 120 }, 'temps : film revu');
+eq([tempsVu({ type: 'movie', statut: 'vu' }, ''), tempsVu({ type: 'movie', statut: 'avoir', minutes: 90 }, '').minutes], [null, 0], 'temps : durée inconnue ≠ pas vu');
+eq(tempsVu({ type: 'tv', statut: 'vu', vus: [], eps: { 1: 2 }, durees: { 1: [30, 30] }, vuFois: 2 }, '').minutes, 120, 'temps : série déclarée vue 2 fois sans épisode coché');
+const tp = temps([sv, { type: 'movie', statut: 'vu', minutes: 100, langue: 'fr', version: 'VF', genres: ['Crime'] }, { type: 'movie', statut: 'vu', minutes: 60, langue: 'ja' }, { type: 'movie', statut: 'vu' }], '', 'VO');
+eq([tp.minutes, tp.films, tp.series, tp.sansDuree], [410, 160, 250, 1], 'temps : totaux');
+eq([tp.versions, tp.langues, tp.sujets], [[['VO sous-titrée', 250], ["Français d'origine", 100], ['VO sans sous-titres', 60]], [['en', 250], ['ja', 60]], [['Espace', 250], ['Droit et enquête', 100]]], 'temps : version (et défaut), langues, sujets');
+const fe = { id: 'z', vus: ['1x1'], foisEp: { '1x1': 3 }, updatedAt: 10 };
+eq(fusionner(fe, { id: 'z', vus: ['1x1'], updatedAt: 20 }).foisEp, { '1x1': 3 }, 'fusion : compteur par épisode, le plus grand');
+eq(fusionner(fe, { ...daterVisio(fe, { ...fe, foisEp: {} }, 20), updatedAt: 20 }).foisEp, {}, 'fusion : compteur baissé exprès, gardé');
+eq([majInfos({ sujets: ['Sport'] }, { langue: 'en', sujets: ['Espace'] }, '').sujets, majInfos({}, {}, '').langue], [['Sport'], null], 'infos : sujets corrigés gardés, langue absente = null');
 
 // filtrer
 const L = [

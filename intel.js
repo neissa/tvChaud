@@ -90,7 +90,8 @@ export function stats(items) {
 // divergent sur statut / note / avis, on le signale dans `conflits` pour que l'utilisateur puisse rétablir l'autre.
 // Date une baisse volontaire du nombre ou de la date de visionnage, pour que la fusion ne remette pas l'ancienne valeur.
 export const daterVisio = (avant, apres, maintenant = Date.now()) =>
-  avant && ((apres.vuFois || 0) < (avant.vuFois || 0) || (apres.vuLe || '') < (avant.vuLe || '')) ? { ...apres, visioCorrige: maintenant } : apres;
+  avant && ((apres.vuFois || 0) < (avant.vuFois || 0) || (apres.vuLe || '') < (avant.vuLe || '')
+    || Object.entries(avant.foisEp || {}).some(([k, n]) => (apres.foisEp?.[k] || 1) < n)) ? { ...apres, visioCorrige: maintenant } : apres;
 
 export const CHAMPS_CONFLIT = ['statut', 'note', 'avis'];
 export function fusionner(a, b, depuis = 0, conflits) {
@@ -106,6 +107,10 @@ export function fusionner(a, b, depuis = 0, conflits) {
   if (!((neuf.visioCorrige || 0) > (vieux.updatedAt || 0))) { // sauf si je les ai baissés exprès depuis l'autre version
     if (vieux.vuFois || neuf.vuFois) out.vuFois = Math.max(vieux.vuFois || 0, neuf.vuFois || 0);
     if (vieux.vuLe || neuf.vuLe) out.vuLe = [vieux.vuLe, neuf.vuLe].filter(Boolean).sort().pop();
+    if (vieux.foisEp || neuf.foisEp) {
+      const v = vieux.foisEp || {}, n = neuf.foisEp || {};
+      out.foisEp = Object.fromEntries(Object.keys({ ...v, ...n }).filter(k => (out.vus || []).includes(k)).map(k => [k, Math.max(v[k] || 1, n[k] || 1)]));
+    }
   }
   if (conflits && (vieux.updatedAt || 0) > depuis && (neuf.updatedAt || 0) > depuis)
     for (const champ of CHAMPS_CONFLIT) if ((vieux[champ] ?? null) !== (neuf[champ] ?? null))
@@ -136,7 +141,8 @@ export function progression(i, auj) {
     const s = { n, total: nb, vus: 0, aVoir: 0, minutes: 0, minutesAVoir: 0, estime: false, episodes: [] };
     for (let e = 1; e <= nb; e++) {
       const k = `${n}x${e}`, sortie = i.aVenir?.[k], vu = vus.has(k);
-      const ep = { k, e, vu, minutes: d[e - 1] || moy, estime: !d[e - 1], sortie, aVenir: sortie !== undefined && (!sortie || sortie > auj) };
+      const fois = vu ? i.foisEp?.[k] || 1 : 0;
+      const ep = { k, e, vu, fois, minutes: d[e - 1] || moy, estime: !d[e - 1], sortie, aVenir: sortie !== undefined && (!sortie || sortie > auj) };
       s.episodes.push(ep);
       s.minutes += ep.minutes; if (ep.estime) s.estime = true;
       if (vu) { s.vus++; if (!r.dernier || cle(k) > cle(r.dernier)) r.dernier = k; }
@@ -184,4 +190,60 @@ export function majEpisodes(i, x, auj) {
   const avant = progression(i, '').saisons.flatMap(s => s.episodes);
   if (i.statut === 'vu' && vus.length && avant.length && avant.every(e => e.vu || e.aVenir) && progression(out, auj).aVoir) out.statut = 'encours';
   return out;
+}
+
+// --- Temps de visionnage ---
+export const VERSIONS = { VF: 'VF', VOSTFR: 'VO sous-titrée', VO: 'VO sans sous-titres' };
+// Sujets « étudiés » : mots-clés TMDB (en anglais) et genres (en français).
+const SUJETS = {
+  'Espace': [/\b(outer space|space|spaceship|spacecraft|astronauts?|nasa|planets?|mars|moon|galaxy|astronomy|cosmos|black hole|solar system)\b/],
+  'Nature et animaux': [/\b(nature|wildlife|animals?|ocean|sea|forest|jungle|ecology|environment|environmental|climate change|dinosaurs?|marine biology)\b/],
+  'Histoire': [/\b(history|historical|world war (i|ii)|biography|ancient \w+|medieval|middle ages|cold war|\d+(th|st|nd|rd) century)\b/, 'Histoire', 'Guerre'],
+  'Sciences et techno': [/\b(science|scientists?|mathematics|mathematician|physics|physicist|artificial intelligence|a\.i\.|robots?|computers?|hacker|engineer|chemistry|genetics|inventor)\b/],
+  'Médecine': [/\b(hospital|doctor|medicine|medical|surgeon|surgery|nurse|disease|virus|pandemic|epidemic)\b/],
+  'Droit et enquête': [/\b(lawyer|trial|courtroom|law|judge|detective|investigation|forensic|police)\b/, 'Crime'],
+  'Politique et économie': [/\b(politics|political|politician|president|government|election|diplomacy|finance|wall street|economics|business)\b/, 'War & Politics'],
+  'Psychologie': [/\b(psychology|psychological|psychologist|psychiatrist|psychiatry|mental illness|therapist|therapy|memory)\b/],
+  'Art et musique': [/\b(art|artist|painter|painting|museum|music|musician|singer|composer|dance|dancer|ballet)\b/, 'Musique'],
+  'Cuisine': [/\b(cooking|cook|chef|restaurant|food|gastronomy|baking)\b/],
+  'Sport': [/\b(sports?|football|soccer|basketball|boxing|boxer|tennis|baseball|olympic games|athlete|martial arts)\b/],
+};
+export const NOMS_SUJETS = Object.keys(SUJETS);
+export const sujets = (motsCles = [], genres = []) => NOMS_SUJETS.filter(s =>
+  SUJETS[s].some(r => r instanceof RegExp ? motsCles.some(m => r.test(m)) : genres.includes(r)));
+
+// Ajoute durée, langue d'origine, sujets et épisodes reçus de TMDB ; les sujets que j'ai corrigés restent.
+export const majInfos = (i, x, auj) => ({ ...majEpisodes(i, x, auj), minutes: x.minutes || i.minutes || null, langue: x.langue || i.langue || null, sujets: i.sujets || x.sujets || null });
+
+// Temps passé sur un titre, visionnages répétés compris. null = vu, mais durée inconnue.
+export function tempsVu(i, auj) {
+  const n = Math.max(i.vuFois || 0, i.statut === 'vu' ? 1 : 0);
+  if (i.type !== 'tv') return !n ? { minutes: 0, revu: 0 } : i.minutes ? { minutes: i.minutes * n, revu: i.minutes * (n - 1) } : null;
+  const p = progression(i, auj), eps = p.saisons.flatMap(s => s.episodes);
+  // série déclarée vue sans épisode coché : tous ceux déjà diffusés comptent
+  const vus = p.vus ? eps.filter(e => e.vu) : i.statut === 'vu' ? eps.filter(e => !e.aVenir) : [];
+  if (!vus.length) return i.statut === 'vu' ? null : { minutes: 0, revu: 0 };
+  if (vus.some(e => !e.minutes)) return null;
+  const r = { minutes: 0, revu: 0, estime: vus.some(e => e.estime) };
+  for (const e of vus) { const f = Math.max(e.fois || 1, i.statut === 'vu' ? n : 1); r.minutes += e.minutes * f; r.revu += e.minutes * (f - 1); }
+  return r;
+}
+
+// versionDefaut : version supposée quand la fiche ne la précise pas. Un titre à plusieurs sujets compte dans chacun.
+export function temps(items, auj, versionDefaut = '') {
+  const r = { minutes: 0, films: 0, series: 0, revu: 0, estime: false, sansDuree: 0 }, version = new Map(), langue = new Map(), sujet = new Map();
+  const plus = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
+  for (const i of items) {
+    if (i.deleted) continue;
+    const t = tempsVu(i, auj);
+    if (!t) { r.sansDuree++; continue; }
+    if (!t.minutes) continue;
+    r.minutes += t.minutes; r.revu += t.revu; r[i.type === 'tv' ? 'series' : 'films'] += t.minutes;
+    if (t.estime) r.estime = true;
+    const v = i.version || versionDefaut;
+    plus(version, i.langue === 'fr' ? 'Français d\'origine' : VERSIONS[v] || 'Non précisée', t.minutes);
+    if (i.langue && i.langue !== 'fr' && (v === 'VO' || v === 'VOSTFR')) plus(langue, i.langue, t.minutes);
+    for (const s of i.sujets || sujets([], i.genres)) plus(sujet, s, t.minutes);
+  }
+  return { ...r, versions: top(version, 9), langues: top(langue, 9), sujets: top(sujet, 20) };
 }

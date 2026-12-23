@@ -1,4 +1,5 @@
 // TMDB : recherche + fiche complète (genres, casting, réalisateurs, keywords, plateformes JustWatch).
+import { sujets } from './intel.js';
 import { SOURCES_LOCALES, aujourdhui } from './util.js';
 import { CLIENT_ID } from './sync.js';
 
@@ -75,6 +76,8 @@ export async function details(type, tmdbId) {
     acteurs: d.credits.cast.slice(0, 10).map(c => c.name),
     // pré-remplit les types de scénario reconnus dans les keywords
     scenarioAuto: Object.keys(SCENARIOS).filter(s => kws.includes(SCENARIOS[s])),
+    minutes: d.runtime || null, langue: d.original_language || null, // durée d'un film ; celles des épisodes sont dans durees
+    sujets: sujets(kws, d.genres.map(g => g.name)),
     providers: (prov.flatrate || []).map(p => p.provider_name),
     providersMaj: Date.now(),
     ...(type === 'tv' ? episodes(d, saisons) : { eps: null }),

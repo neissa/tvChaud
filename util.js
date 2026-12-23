@@ -1,5 +1,5 @@
 // Fonctions pures (sans DOM) : notes, dates de visionnage, masquage de clé, import LLM.
-import { majEpisodes } from './intel.js';
+import { majInfos, VERSIONS } from './intel.js';
 export const NOTES = { 1: "J'aime pas", 2: "J'aime", 3: "J'adore", 4: 'The best' };
 export const EMOJI = { 1: '👎', 2: '🙂', 3: '😍', 4: '🏆' };
 const STATUTS = ['avoir', 'encours', 'vu'];
@@ -68,6 +68,10 @@ export function normaliser(m, existants = [], today = aujourdhui()) {
     if (!Number.isInteger(m.vuFois) || m.vuFois < 0) throw new Error('vuFois : entier >= 0');
     out.vuFois = m.vuFois;
   }
+  if (m.version) {
+    if (!VERSIONS[m.version]) throw new Error('version : VF, VOSTFR ou VO');
+    out.version = m.version;
+  }
   if (m.avis !== undefined) out.avis = String(m.avis);
   for (const k of ['tags', 'genres', 'providers']) if (m[k] !== undefined) out[k] = arr(m[k], k);
   return marquerVu(out, today);
@@ -79,7 +83,7 @@ export function completer(i, x) {
   const out = { ...i, tmdbId: i.tmdbId || x.tmdbId };
   for (const k of ['affiche', 'synopsis', 'genres', 'realisateurs', 'acteurs', 'noteTmdb', 'votesTmdb', 'annee']) if (vide(i[k])) out[k] = x[k];
   if (vide(i.scenario)) out.scenario = x.scenarioAuto || [];
-  if (i.type === 'tv') Object.assign(out, majEpisodes(out, x, aujourdhui()));
+  Object.assign(out, majInfos(out, x, aujourdhui()));
   out.providers = [...new Set([...(i.providers || []), ...(x.providers || [])])]; // garde DVD / NAS
   out.providersMaj = x.providersMaj;
   delete out.tmdbEssai;
@@ -91,7 +95,7 @@ export const incomplet = (i, maintenant = Date.now()) =>
 
 const compact = i => Object.fromEntries(Object.entries({
   id: i.id, titre: i.titre, annee: i.annee, type: i.type, statut: i.statut, note: i.note, vuLe: i.vuLe,
-  vuFois: i.vuFois, genres: i.genres, realisateurs: i.realisateurs, acteurs: (i.acteurs || []).slice(0, 5), noteTmdb: i.noteTmdb,
+  vuFois: i.vuFois, genres: i.genres, realisateurs: i.realisateurs, acteurs: (i.acteurs || []).slice(0, 5), noteTmdb: i.noteTmdb, version: i.version,
 }).filter(([, v]) => v != null && !(Array.isArray(v) && !v.length)));
 
 // Pour recommander : ce que j'ai aimé, moyen, pas aimé, ce qui est déjà dans la liste.
@@ -123,6 +127,7 @@ ITEM (titre et type suffisent pour ajouter) :
   statut: "avoir" | "encours" | "vu"
   note: 1 = j'aime pas, 2 = j'aime, 3 = j'adore, 4 = the best   (MA note, pas celle de TMDB)
   vuLe: "AAAA-MM-JJ" (dernier visionnage), vuFois: nombre de visionnages
+  version: "VF" | "VOSTFR" | "VO" (version regardée, optionnel)
   avis: texte, tags: [texte], genres: [texte], tmdbId: nombre (optionnel)
   providers: où le regarder, ex ["Netflix"], ["DVD"] ou ["NAS"] (DVD et NAS = sources locales de l'utilisateur)
   noteTmdb: note des autres sur 10, lecture seule
