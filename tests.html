@@ -4,7 +4,7 @@
 <script type="module">
 import { merge } from './db.js';
 import { filtrer } from './filter.js';
-import { trier, proposer, stats, fusionner, nouveauxFournisseurs, gouts, progression, episodesAVoir, cocher, daterVisio, majEpisodes, duree, nomEp, temps, tempsVu, sujets, majInfos, versionNouvel, versionsFilm } from './intel.js';
+import { trier, proposer, stats, fusionner, nouveauxFournisseurs, gouts, progression, episodesAVoir, cocher, daterVisio, majEpisodes, duree, nomEp, temps, tempsVu, sujets, majInfos, versionNouvel, versionsFilm, versionFrequente } from './intel.js';
 import { appareil, completer, incomplet, jetonValide, estLocale, migrerItem, marquerVu, masquer, normaliser, chercher, exportLLM, suggestions } from './util.js';
 const eq = (a, b, n) => { const ok = JSON.stringify(a) === JSON.stringify(b); out.textContent += (ok ? 'OK   ' : 'FAIL ') + n + '\n'; if (!ok) document.title = 'FAIL'; };
 
@@ -129,6 +129,8 @@ eq(versionsFilm({ vuFois: 2, version: 'VF' }), ['VF', 'VF'], 'film : ancien form
 eq(fusionner(fl, { ...fl, vuFois: 1, versions: ['VOSTFR'], updatedAt: 2 }).versions, ['VOSTFR', '', 'VO'], 'fusion film : versions réunies');
 eq(fusionner(fl, { ...fl, vuFois: 1, versions: ['VOSTFR'], visioCorrige: 2, updatedAt: 2 }).versions, ['VOSTFR'], 'fusion film : visionnage retiré exprès');
 eq(normaliser({ id: 'f', titre: 'F', version: 'VF' }, [fl]).versions, ['VF', 'VF', 'VF'], 'import LLM : version pour tous les visionnages');
+
+eq([versionFrequente([]), versionFrequente([fl, { type: 'movie', statut: 'avoir', version: 'VOSTFR' }, { type: 'movie', statut: 'vu', langue: 'fr', vuFois: 9, version: 'VOSTFR' }, { type: 'tv', version: 'VF', vus: ['1x1', '1x2'], versionEp: { '1x2': ['VO'] } }, { type: 'movie', statut: 'vu', version: 'VF' }])], ['', 'VF'], 'version la plus utilisée');
 
 // filtrer
 const L = [

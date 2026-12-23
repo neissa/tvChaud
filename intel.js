@@ -255,6 +255,16 @@ export const versionsEp = (i, k, n = i.foisEp?.[k] || 1) => {
 // Idem pour un film ('' = non précisée) ; sans détail, la version de la fiche vaut pour tous.
 export const versionsFilm = (i, n = Math.max(1, i.vuFois || 0)) => Array.from({ length: n }, (_, x) => i.versions?.[x] ?? i.version ?? '');
 
+// Version la plus utilisée, visionnage par visionnage ; un titre d'origine française ne dit rien de l'habitude.
+export function versionFrequente(items) {
+  const m = new Map();
+  for (const i of items) if (!i.deleted && i.langue !== 'fr') {
+    const l = i.type === 'tv' ? (i.vus || []).flatMap(k => versionsEp(i, k).map(v => v || i.version)) : i.statut === 'vu' ? versionsFilm(i) : [];
+    compte(l.filter(Boolean), m);
+  }
+  return top(m, 1)[0]?.[0] || '';
+}
+
 // Version d'un épisode qu'on vient de voir : la dernière choisie dans la série, sinon celle de la série, sinon la dernière choisie ailleurs. '' = comme la série.
 export const versionNouvel = (i, derniere = '') => {
   const v = i.versionDer ?? (i.version ? '' : derniere);

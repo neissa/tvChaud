@@ -2,7 +2,7 @@ import * as db from './db.js';
 import * as tm from './tmdb.js';
 import { filtrer } from './filter.js';
 import { sync, envoyerCopie, connecte, reglagesModifies } from './sync.js';
-import { TRIS, trier, proposer, stats, nouveauxFournisseurs, progression, episodesAVoir, cocher, daterVisio, majEpisodes, majInfos, duree, nomEp, temps, versionNouvel, versionsEp, versionsFilm, VERSIONS, NOMS_SUJETS, sujets } from './intel.js';
+import { TRIS, trier, proposer, stats, nouveauxFournisseurs, progression, episodesAVoir, cocher, daterVisio, majEpisodes, majInfos, duree, nomEp, temps, versionNouvel, versionsEp, versionsFilm, versionFrequente, VERSIONS, NOMS_SUJETS, sujets } from './intel.js';
 import { appareil, completer, incomplet, SOURCES_LOCALES, estLocale, NOTES, EMOJI, AIDE, aujourdhui, migrerItem, marquerVu, masquer, chercher, normaliser, suggestions, exportLLM } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -93,7 +93,7 @@ function openItem(i) {
   let versionDer = i.versionDer; // dernière version choisie dans cette fiche
   const choisirVersion = (v, der) => { versionDer = der; if (v) localStorage.derniereVersion = v; };
   const versions = k => versionsEp({ foisEp: fois, versionEp }, k);
-  const versionSuivante = () => versionNouvel({ versionDer, version: $('#d-version').value }, localStorage.derniereVersion);
+  const versionSuivante = () => versionNouvel({ versionDer, version: $('#d-version').value }, versionDefaut());
   const voirEp = k => {
     if (vus.has(k)) return;
     vus.add(k);
@@ -104,16 +104,17 @@ function openItem(i) {
   const oublierEp = k => { vus.delete(k); delete fois[k]; delete versionEp[k]; };
   // Film : un choix par visionnage, leur nombre suit « Nombre de fois ».
   const film = i.type !== 'tv', vf = film ? versionsFilm(i) : [];
+  if (film && i.statut === 'vu' && !i.versions && !i.version) vf.fill(versionDefaut()); // jamais précisée : préremplie, gardée si j'enregistre
   const nbVf = () => Math.min(50, Math.max(1, Math.floor(+$('#d-fois').value) || 0)); // shortcut: 50 choix affichés au plus, au-delà la version de la fiche vaut
   const dessinerFilm = () => {
     const n = nbVf();
-    while (vf.length < n) vf.push(vf.at(-1) || localStorage.derniereVersion || ''); // un nouveau visionnage reprend la dernière version
+    while (vf.length < n) vf.push(vf.at(-1) || versionDefaut()); // un nouveau visionnage reprend la dernière version
     $('#d-versions').innerHTML = vf.slice(0, n).map((c, x) => `<label>${n > 1 ? `Version du ${x ? x + 1 + 'e' : '1er'} visionnage` : 'Version regardée'}<select data-vf="${x}"><option value="">Non précisée</option>${Object.entries(VERSIONS).map(([v, t]) => `<option value="${v}" ${c === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('');
   };
   const proposerVersion = () => { // premier visionnage : reprend la dernière version choisie, visible et modifiable avant d'enregistrer
     if (i.statut === 'vu' || i.vuFois || vus.size) return;
-    if (film) { vf[0] ||= localStorage.derniereVersion || ''; dessinerFilm(); }
-    else $('#d-version').value ||= localStorage.derniereVersion || '';
+    if (film) { vf[0] ||= versionDefaut(); dessinerFilm(); }
+    else $('#d-version').value ||= versionDefaut();
   };
   let choisi = null; // épisode dont on règle le nombre de visionnages
   const field = (id, label, arr) => `<label>${label}<input id="${id}" value="${esc((arr || []).join(', '))}"></label>`;
@@ -249,11 +250,14 @@ function openItem(i) {
   d.showModal(); d.scrollTop = 0; // la fiche s'ouvre toujours en haut
 }
 
+// Version proposée par défaut : la dernière saisie sur cet appareil, sinon la plus utilisée dans ma liste.
+const versionDefaut = () => localStorage.derniereVersion || versionFrequente(items);
+
 // Ajoute depuis TMDB avec le statut choisi ; une série « déjà vue » a tous ses épisodes cochés.
 async function addTmdb(type, id, st = 'avoir') {
   const { scenarioAuto, ...x } = await tm.details(type, id);
   const vus = st === 'vu' ? progression(x, aujourdhui()).saisons.flatMap(s => s.episodes).filter(e => !e.aVenir).map(e => e.k) : [];
-  await db.put(marquerVu({ ...x, episodesMaj: x.eps ? x.providersMaj : undefined, id: `${type}-${id}`, statut: st, note: null, noteV: 2, avis: '', tags: [], scenario: scenarioAuto, vus, version: (st === 'vu' && localStorage.derniereVersion) || null }, aujourdhui()));
+  await db.put(marquerVu({ ...x, episodesMaj: x.eps ? x.providersMaj : undefined, id: `${type}-${id}`, statut: st, note: null, noteV: 2, avis: '', tags: [], scenario: scenarioAuto, vus, version: (st === 'vu' && versionDefaut()) || null }, aujourdhui()));
   await load();
 }
 
@@ -530,7 +534,7 @@ $('#episodes').onclick = async e => {
   const b = e.target.closest('[data-vu]');
   if (!b) return openItem(i);
   b.disabled = true; // un double appui ne doit pas compter deux fois
-  const v = versionNouvel(i, localStorage.derniereVersion);
+  const v = versionNouvel(i, versionDefaut());
   await db.put(marquerVu({ ...i, ...((v || i.versionEp?.[b.dataset.vu]) && { versionEp: { ...i.versionEp, [b.dataset.vu]: [v] } }), ...cocher(i, [...(i.vus || []), b.dataset.vu]), vuLe: aujourdhui() }, aujourdhui()));
   await load();
 };
