@@ -93,7 +93,12 @@ export function fusionner(a, b, depuis = 0, conflits) {
   const [vieux, neuf] = (b.updatedAt || 0) > (a.updatedAt || 0) ? [a, b] : [b, a];
   if (neuf.deleted || vieux.deleted) return neuf;
   const out = { ...neuf };
-  if ((vieux.vus || []).length || (neuf.vus || []).length) out.vus = [...new Set([...(vieux.vus || []), ...(neuf.vus || [])])];
+  if ((vieux.vus || []).length || (neuf.vus || []).length) {
+    // un épisode décoché après la dernière modification de l'autre version reste décoché
+    const retire = (x, autre) => k => (x.decoches?.[k] || 0) > (autre.updatedAt || 0);
+    out.vus = [...new Set([...(vieux.vus || []).filter(k => !retire(neuf, vieux)(k)), ...(neuf.vus || []).filter(k => !retire(vieux, neuf)(k))])];
+    if (vieux.decoches || neuf.decoches) out.decoches = Object.fromEntries(Object.entries({ ...vieux.decoches, ...neuf.decoches }).filter(([k]) => !out.vus.includes(k)));
+  }
   if (vieux.vuFois || neuf.vuFois) out.vuFois = Math.max(vieux.vuFois || 0, neuf.vuFois || 0);
   if (vieux.vuLe || neuf.vuLe) out.vuLe = [vieux.vuLe, neuf.vuLe].filter(Boolean).sort().pop();
   if (conflits && (vieux.updatedAt || 0) > depuis && (neuf.updatedAt || 0) > depuis)
@@ -107,3 +112,70 @@ export const nouveauxFournisseurs = (anciens = [], nouveaux = [], services = [])
   const connus = new Set(anciens.map(p => p.toLowerCase()));
   return nouveaux.filter(p => !connus.has(p.toLowerCase()) && services.some(s => p.toLowerCase().includes(s)));
 };
+
+// --- Épisodes ---
+// eps {saison: nb}, vus ["2x5"], durees {saison: [minutes|null…]}, aVenir {"3x1": "2027-01-10"|""} (pas encore diffusés), dureeEp (durée type)
+const cle = k => { const [s, e] = k.split('x').map(Number); return s * 1e5 + e; };
+export const nomEp = k => k ? `S${k.split('x')[0]} É${k.split('x')[1]}` : '';
+export const duree = m => { m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}`; };
+const moyenne = l => { const c = l.filter(Boolean); return c.length ? c.reduce((a, b) => a + b, 0) / c.length : 0; };
+
+// Avancement d'une série. aVoir = diffusés et pas vus ; une durée manquante est estimée (moyenne de la saison, puis de la série).
+export function progression(i, auj) {
+  const vus = new Set(i.vus || []), serie = moyenne(Object.values(i.durees || {}).flat()) || i.dureeEp || 0;
+  const r = { saisons: [], total: 0, vus: 0, aVoir: 0, minutes: 0, minutesAVoir: 0, estime: false, dernier: null, prochain: null };
+  const libres = [];
+  for (const [n, nb] of Object.entries(i.eps || {})) {
+    const d = i.durees?.[n] || [], moy = moyenne(d) || serie;
+    const s = { n, total: nb, vus: 0, aVoir: 0, minutes: 0, minutesAVoir: 0, estime: false, episodes: [] };
+    for (let e = 1; e <= nb; e++) {
+      const k = `${n}x${e}`, sortie = i.aVenir?.[k], vu = vus.has(k);
+      const ep = { k, e, vu, minutes: d[e - 1] || moy, estime: !d[e - 1], sortie, aVenir: sortie !== undefined && (!sortie || sortie > auj) };
+      s.episodes.push(ep);
+      s.minutes += ep.minutes; if (ep.estime) s.estime = true;
+      if (vu) { s.vus++; if (!r.dernier || cle(k) > cle(r.dernier)) r.dernier = k; }
+      else if (!ep.aVenir) { s.aVoir++; s.minutesAVoir += ep.minutes; libres.push(k); }
+    }
+    r.saisons.push(s);
+    for (const c of ['total', 'vus', 'aVoir', 'minutes', 'minutesAVoir']) r[c] += s[c];
+    if (s.estime) r.estime = true;
+  }
+  r.prochain = libres.find(k => r.dernier && cle(k) > cle(r.dernier)) || libres[0] || null;
+  return r;
+}
+
+// Séries commencées et pas finies, avec ce qu'il reste à voir.
+export function episodesAVoir(items, auj) {
+  const enCours = items.filter(i => !i.deleted && i.type === 'tv' && (i.statut === 'encours' || (i.statut === 'avoir' && (i.vus || []).length)));
+  const series = enCours.map(i => ({ item: i, p: progression(i, auj) }));
+  const l = series.filter(s => s.p.aVoir).sort((a, b) => recent(a.item, b.item));
+  return {
+    series: l, sansEpisodes: series.filter(s => !s.p.total).map(s => s.item),
+    episodes: l.reduce((t, s) => t + s.p.aVoir, 0), minutes: l.reduce((t, s) => t + s.p.minutesAVoir, 0), estime: l.some(s => s.p.estime),
+  };
+}
+
+// Change les épisodes vus : le statut suit la progression, et chaque épisode décoché est daté (voir fusionner).
+export function cocher(i, vus, statut = i.statut, maintenant = Date.now()) {
+  const avant = i.vus || [], decoches = { ...i.decoches };
+  avant.filter(k => !vus.includes(k)).forEach(k => { decoches[k] = maintenant; });
+  vus.forEach(k => delete decoches[k]);
+  const p = progression({ ...i, vus });
+  if (vus.length !== avant.length) {
+    if (p.total && p.vus === p.total) statut = 'vu';
+    else if (vus.length && (statut === 'avoir' || (statut === 'vu' && vus.length < avant.length))) statut = 'encours';
+  }
+  return { vus: [...vus], decoches, statut };
+}
+
+// Applique les épisodes reçus de TMDB (x = tmdb.details). Les épisodes vus ne disparaissent jamais.
+// Une série « vue » en entier qui reçoit de nouveaux épisodes diffusés repasse « en cours ».
+export function majEpisodes(i, x, auj) {
+  if (!x.eps) return i;
+  const vus = i.vus || [], eps = { ...x.eps };
+  for (const k of vus) { const [s, e] = k.split('x').map(Number); eps[s] = Math.max(eps[s] || 0, e); }
+  const out = { ...i, eps, durees: x.durees || {}, aVenir: x.aVenir || {}, dureeEp: x.dureeEp || null, episodesMaj: x.providersMaj };
+  const avant = progression(i, '').saisons.flatMap(s => s.episodes);
+  if (i.statut === 'vu' && vus.length && avant.length && avant.every(e => e.vu || e.aVenir) && progression(out, auj).aVoir) out.statut = 'encours';
+  return out;
+}

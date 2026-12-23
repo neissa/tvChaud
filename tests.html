@@ -4,7 +4,7 @@
 <script type="module">
 import { merge } from './db.js';
 import { filtrer } from './filter.js';
-import { trier, proposer, stats, fusionner, nouveauxFournisseurs, gouts } from './intel.js';
+import { trier, proposer, stats, fusionner, nouveauxFournisseurs, gouts, progression, episodesAVoir, cocher, majEpisodes, duree, nomEp } from './intel.js';
 import { appareil, completer, incomplet, jetonValide, estLocale, migrerItem, marquerVu, masquer, normaliser, chercher, exportLLM, suggestions } from './util.js';
 const eq = (a, b, n) => { const ok = JSON.stringify(a) === JSON.stringify(b); out.textContent += (ok ? 'OK   ' : 'FAIL ') + n + '\n'; if (!ok) document.title = 'FAIL'; };
 
@@ -64,6 +64,26 @@ eq(merge([{ id: 'a', vus: ['1x1'], updatedAt: 1 }], [{ id: 'a', vus: ['1x2'], up
 
 // nouveaux fournisseurs
 eq(nouveauxFournisseurs(['Netflix'], ['netflix', 'Disney Plus', 'Arte'], ['disney', 'netflix']), ['Disney Plus'], 'nouvelle plateforme chez moi seulement');
+
+// épisodes
+const sr = { id: 'tv-1', type: 'tv', titre: 'S', statut: 'encours', eps: { 1: 2, 2: 3 }, vus: ['1x1', '1x2', '2x1'], durees: { 1: [50, 60], 2: [40, null, 60] }, aVenir: { '2x3': '2027-01-01' }, updatedAt: 1 };
+const pg = progression(sr, '2026-12-23');
+eq([pg.total, pg.vus, pg.aVoir, pg.dernier, pg.prochain], [5, 3, 1, '2x1', '2x2'], 'progression : comptes, dernier vu, prochain, à venir exclu');
+eq([pg.saisons[0].minutes, pg.minutesAVoir, pg.estime], [110, 50, true], 'progression : durées, manquante estimée par la saison');
+eq(progression(sr, '2027-01-01').aVoir, 2, 'progression : épisode diffusé le jour même');
+eq(progression({ eps: { 9: 1, 10: 1 }, vus: ['9x1', '10x1'] }, '').dernier, '10x1', 'dernier vu : S10 après S9');
+eq([duree(45), duree(60), duree(125), nomEp('2x5')], ['45 min', '1 h', '2 h 05', 'S2 É5'], 'format durée et épisode');
+const ea = episodesAVoir([sr, { ...sr, id: 'f', statut: 'vu' }, { ...sr, id: 'n', statut: 'avoir', vus: [] }, { id: 'v', type: 'tv', statut: 'encours' }, { ...sr, id: 'aj', vus: ['1x1', '1x2', '2x1', '2x2'] }], '2026-12-23');
+eq([ea.series.map(s => s.item.id), ea.episodes, ea.minutes, ea.sansEpisodes.map(i => i.id)], [['tv-1'], 1, 50, ['v']], 'épisodes à voir : seulement commencées non finies');
+eq(cocher(sr, ['1x1', '1x2', '2x1', '2x2', '2x3']).statut, 'vu', 'cocher : tout vu');
+eq(cocher({ ...sr, statut: 'avoir', vus: [] }, ['1x1']).statut, 'encours', 'cocher : commencée');
+const dc = { ...sr, ...cocher(sr, ['1x1', '1x2'], 'encours', 50), updatedAt: 50 };
+eq(fusionner(dc, { ...sr, updatedAt: 10 }).vus, ['1x1', '1x2'], 'fusion : un épisode décoché le reste après synchro');
+eq(fusionner(dc, { ...sr, updatedAt: 60 }).vus.length, 3, 'fusion : recoché plus tard ailleurs');
+const fini = { ...sr, statut: 'vu', vus: ['1x1', '1x2', '2x1', '2x2'], aVenir: { '2x3': '2026-12-20' } };
+eq(majEpisodes(fini, { eps: { 1: 2, 2: 3 }, aVenir: {} }, '2026-12-23').statut, 'encours', 'nouvel épisode diffusé : repasse en cours');
+eq(majEpisodes({ ...fini, vus: ['1x1'] }, { eps: { 1: 2, 2: 3 }, aVenir: {} }, '2026-12-23').statut, 'vu', 'série déclarée vue à la main : statut gardé');
+eq(majEpisodes({ ...sr, vus: ['2x5'] }, { eps: { 1: 2, 2: 3 } }, '').eps[2], 5, 'épisode vu jamais perdu');
 
 // filtrer
 const L = [

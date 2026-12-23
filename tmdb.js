@@ -1,5 +1,5 @@
 // TMDB : recherche + fiche complète (genres, casting, réalisateurs, keywords, plateformes JustWatch).
-import { SOURCES_LOCALES } from './util.js';
+import { SOURCES_LOCALES, aujourdhui } from './util.js';
 import { CLIENT_ID } from './sync.js';
 
 export const cfg =() => ({
@@ -39,8 +39,25 @@ export async function trouverId(titre, annee, type) {
 export const search = async q => (await get('/search/multi', { query: q, include_adult: 'false' }))
   .results.filter(r => r.media_type === 'movie' || r.media_type === 'tv');
 
+// Nombre d'épisodes, durées (minutes) et épisodes pas encore diffusés. Numérotés par position : certaines séries ne repartent pas à 1.
+function episodes(d, saisons) {
+  const auj = aujourdhui(), eps = {}, durees = {}, aVenir = {};
+  for (const { season_number: n, episode_count } of saisons) {
+    const l = d['season/' + n]?.episodes || [];
+    eps[n] = l.length || episode_count;
+    if (l.length) durees[n] = l.map(e => e.runtime || null);
+    l.forEach((e, k) => { if (!e.air_date || e.air_date > auj) aVenir[`${n}x${k + 1}`] = e.air_date || ''; });
+  }
+  return { eps, durees, aVenir, dureeEp: d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || null };
+}
+
 export async function details(type, tmdbId) {
-  const d = await get(`/${type}/${tmdbId}`, { append_to_response: 'credits,keywords,watch/providers' });
+  // TMDB accepte 20 ajouts par requête : les 17 premières saisons viennent avec la fiche, les autres ensuite.
+  const suite = l => l.map(n => 'season/' + n).join(',');
+  const d = await get(`/${type}/${tmdbId}`, { append_to_response: 'credits,keywords,watch/providers' + (type === 'tv' ? ',' + suite(Array.from({ length: 17 }, (_, k) => k + 1)) : '') });
+  const saisons = type === 'tv' ? d.seasons.filter(s => s.season_number > 0) : [];
+  const reste = saisons.map(s => s.season_number).filter(n => n > 17);
+  while (reste.length) Object.assign(d, await get(`/tv/${tmdbId}`, { append_to_response: suite(reste.splice(0, 20)) }));
   const kws = (d.keywords.keywords || d.keywords.results || []).map(k => k.name.toLowerCase());
   const country = cfg().country.toUpperCase();
   const prov = (d['watch/providers'].results || {})[country] || {};
@@ -60,6 +77,6 @@ export async function details(type, tmdbId) {
     scenarioAuto: Object.keys(SCENARIOS).filter(s => kws.includes(SCENARIOS[s])),
     providers: (prov.flatrate || []).map(p => p.provider_name),
     providersMaj: Date.now(),
-    eps: type === 'tv' ? Object.fromEntries(d.seasons.filter(s => s.season_number > 0).map(s => [s.season_number, s.episode_count])) : null,
+    ...(type === 'tv' ? episodes(d, saisons) : { eps: null }),
   };
 }

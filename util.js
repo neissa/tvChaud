@@ -1,4 +1,5 @@
 // Fonctions pures (sans DOM) : notes, dates de visionnage, masquage de clé, import LLM.
+import { majEpisodes } from './intel.js';
 export const NOTES = { 1: "J'aime pas", 2: "J'aime", 3: "J'adore", 4: 'The best' };
 export const EMOJI = { 1: '👎', 2: '🙂', 3: '😍', 4: '🏆' };
 const STATUTS = ['avoir', 'encours', 'vu'];
@@ -78,7 +79,7 @@ export function completer(i, x) {
   const out = { ...i, tmdbId: i.tmdbId || x.tmdbId };
   for (const k of ['affiche', 'synopsis', 'genres', 'realisateurs', 'acteurs', 'noteTmdb', 'votesTmdb', 'annee']) if (vide(i[k])) out[k] = x[k];
   if (vide(i.scenario)) out.scenario = x.scenarioAuto || [];
-  if (i.type === 'tv' && vide(i.eps)) out.eps = x.eps;
+  if (i.type === 'tv') Object.assign(out, majEpisodes(out, x, aujourdhui()));
   out.providers = [...new Set([...(i.providers || []), ...(x.providers || [])])]; // garde DVD / NAS
   out.providersMaj = x.providersMaj;
   delete out.tmdbEssai;

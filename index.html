@@ -37,7 +37,10 @@ dialog .xx{position:sticky;top:0;float:right;width:44px;height:44px;padding:0;li
 dialog .aff{display:block;width:min(300px,70%);margin:0 auto 12px;border-radius:14px;box-shadow:0 4px 18px #000a}
 dialog::backdrop{background:#000a}
 label{display:block;margin-top:10px;font-size:calc(13px*var(--z));color:var(--mut)}
-.eps button{min-width:44px;margin:2px;padding:6px}.eps button.on{background:var(--ok)}
+.eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(64px*var(--z)),1fr));gap:6px;margin:8px 0}
+.eps button{padding:6px 2px}.eps button small{display:block;color:var(--mut);font-size:calc(12px*var(--z))}.eps button.on{background:var(--ok)}.eps button.futur{border-style:dashed;opacity:.65}
+.saison{display:flex;gap:8px;align-items:flex-start;margin:8px 0}.saison>button{flex:none;width:44px;padding:0}.saison>button.on{background:var(--ok)}.saison>details{flex:1;min-width:0}.saison summary{padding:12px 0;cursor:pointer}
+.piste{height:6px;border-radius:3px;background:var(--chip);margin:8px 0;overflow:hidden}.piste>div{height:100%;background:var(--acc)}
 #tabs>*{min-width:0;padding-inline:4px}
 input[type=checkbox]{width:auto;min-height:0;padding:0;margin:0 6px 0 0;vertical-align:middle}
 .xx:focus-visible{outline:none}
@@ -77,6 +80,7 @@ pre{white-space:pre-wrap;font-size:calc(12px*var(--z));color:var(--mut)}
     <div id="hint" class="card hide" style="cursor:default;flex-wrap:wrap;align-items:center">💾 Pense à synchroniser ta liste. <button class="pri" id="hint-go">Synchroniser</button> <button id="hint-no">Plus tard</button></div>
     <div id="list"></div>
   </section>
+  <section id="v-eps" class="hide"><div id="episodes"></div></section>
   <section id="v-search" class="hide">
     <div class="row"><input id="s-q" type="search" placeholder="Rechercher un film ou une série (TMDB)"><button class="pri" id="s-go" style="flex:none">OK</button></div>
     <button id="manual">+ Ajout manuel (hors ligne)</button>
@@ -149,7 +153,7 @@ pre{white-space:pre-wrap;font-size:calc(12px*var(--z));color:var(--mut)}
 </main>
 <div id="toast" class="hide"></div>
 <dialog id="dlg"></dialog>
-<nav><button data-v="list" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Ma liste</span></button><button data-v="search"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Ajouter</span></button><button data-v="stats"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V10M12 21V3M19 21v-7"/></svg><span>Stats</span></button><button data-v="set"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Réglages<span id="dot" class="hide"> •</span></span></button></nav>
+<nav><button data-v="list" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Ma liste</span></button><button data-v="eps"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 3l4 4 4-4"/></svg><span>Épisodes</span></button><button data-v="search"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Ajouter</span></button><button data-v="stats"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V10M12 21V3M19 21v-7"/></svg><span>Stats</span></button><button data-v="set"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Réglages<span id="dot" class="hide"> •</span></span></button></nav>
 <input id="file" type="file" accept="application/json" class="hide">
 <script type="module" src="app.js"></script>
 </body>
